@@ -4,6 +4,7 @@ figuras/
 runs/
 results/*
 !results/results.csv
+!results/train_log.csv
 
 __pycache__/
 .pytest_cache/

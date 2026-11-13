@@ -1,8 +1,8 @@
-# Projeto 2: pré-processamento comum
+# Projeto 2: código comum
 
-Esta pasta tem o pré-processamento e o carregamento de dados que os quatro modelos usam. Todos treinam e avaliam sobre as mesmas janelas, a mesma divisão por viagem e a mesma normalização. Assim, as diferenças na tabela de resultados vêm da arquitetura e não dos dados.
+Esta pasta tem tudo o que os quatro modelos partilham: pré-processamento, janelas, divisão por viagem, treino, avaliação, troços e figuras de caracterização. Todos treinam e avaliam da mesma maneira. Assim, as diferenças na tabela de resultados vêm da arquitetura e não do código à volta.
 
-Cada membro escreve só o seu modelo e o ciclo de treino. Não alterem `preprocess.py` nem `data.py` por conta própria. Uma alteração ao pré-processamento passa a ser a versão `v2`, combinada no grupo, e todos voltam a gerar os dados.
+Cada membro escreve só a classe do seu modelo em `models/`. Não alterem os outros ficheiros por conta própria. Uma alteração ao pré-processamento passa a ser uma nova versão dos dados, combinada no grupo, e todos voltam a gerar os dados e a correr os modelos.
 
 ## Preparar os dados
 
@@ -12,7 +12,7 @@ Cada membro escreve só o seu modelo e o ciclo de treino. Não alterem `preproce
    pip install -r requirements.txt
    ```
 
-2. Gerem os dados processados a partir da pasta com os `telemetry_*.csv`. Demora cerca de 6 s e dá sempre os mesmos ficheiros.
+2. Gerem os dados processados a partir da pasta com os `telemetry_*.csv`. Demora cerca de 6 s.
 
    ```bash
    python preprocess.py --raw "<pasta com os CSV>" --out data/processed/v1
@@ -26,69 +26,111 @@ Cada membro escreve só o seu modelo e o ciclo de treino. Não alterem `preproce
    chunks 92, invalid fixes used 0, rows with missing accelerometer 0
    ```
 
-3. Corram os testes. A variável `IAMGR_RAW` aponta para a mesma pasta de CSV e ativa os dois testes que comparam com os dados brutos.
+3. Confirmem que os vossos dados são iguais à versão congelada.
+
+   ```bash
+   python freeze.py
+   ```
+
+   A resposta certa é `data match frozen v1`. Se der diferença, não treinem e falem com quem mantém os dados.
+
+4. Gerem a tabela de troços.
+
+   ```bash
+   python segments.py
+   ```
+
+5. Corram os testes. A variável `IAMGR_RAW` aponta para a pasta de CSV e ativa os dois testes que comparam com os dados brutos.
 
    ```bash
    IAMGR_RAW="<pasta com os CSV>" python -m pytest -q tests
    ```
 
-   Com `IAMGR_RAW` definida passam 18 testes. Sem ela passam 16 e 2 ficam ignorados.
+   Com `IAMGR_RAW` definida passam 35 testes. Sem ela, 2 ficam ignorados.
 
-A pasta `data/` está no `.gitignore`. Os dados são privados. Não os ponham em nenhum repositório público nem em serviços externos, e não publiquem nada que identifique veículos ou percursos.
+A pasta `data/` está no `.gitignore`, tal como `figuras/`, `runs/` e `results/steps/`. Os dados são privados. Não os ponham em nenhum repositório público nem em serviços externos, e não publiquem nada que identifique veículos ou percursos.
 
-## Usar no vosso modelo
+## Escrever o vosso modelo
 
-O modelo recebe `x` com forma `[batch, 60, 8]` e devolve `[batch, 10, 2]`. As 8 colunas de entrada estão em `FEATURES` e as 2 de saída em `TARGETS`.
+Criem o ficheiro que o registo em `models/__init__.py` espera para o vosso nome.
 
-```python
-import numpy as np
-import torch
-from data import get_loaders, target_steps, FEATURES, TARGETS
+| Nome em `--model` | Ficheiro | Classe |
+| --- | --- | --- |
+| `mlp` | `models/mlp.py` | `MLP` |
+| `cnn` | `models/cnn.py` | `CNN1D` |
+| `lstm` | `models/rnn.py` | `LSTM` |
+| `gru` | `models/rnn.py` | `GRU` |
+| `transformer` | `models/transformer.py` | `Transformer` |
 
-train_dl, val_dl, test_dl, scaler, series, split = get_loaders(test_fold=0, seed=0)
+A classe recebe `(n_features, t_in, t_out, n_targets, **hparams)` e o `forward` transforma `x` com forma `[batch, 60, 8]` em `[batch, 10, 2]`. Tudo em unidades normalizadas. `models/linear.py` é o exemplo mais pequeno que cumpre este contrato.
 
-model = MeuModelo(n_in=len(FEATURES), n_out=len(TARGETS))
-loss_fn = torch.nn.HuberLoss()
-opt = torch.optim.Adam(model.parameters(), lr=1e-3)
+Antes de treinar a sério, confirmem que o modelo consegue memorizar um batch. A perda final deve ficar muito abaixo da inicial.
 
-for x, y, y_obs, anchor in train_dl:
-    opt.zero_grad()
-    loss = loss_fn(model(x), y)
-    loss.backward()
-    opt.step()
+```bash
+python train.py --model lstm --overfit-batch --hparams '{"hidden": 64}'
 ```
 
-`y` vem normalizado, tal como `x`. `y_obs` diz que passos do alvo são observações reais e não valores interpolados. Para avaliar, voltem às unidades originais com `scaler.inverse_targets` e calculem as métricas só onde `y_obs` é verdadeiro.
+## Treinar
 
-```python
-model.eval()
-preds, trues, masks, anchors = [], [], [], []
-with torch.no_grad():
-    for x, y, y_obs, anchor in test_dl:
-        preds.append(model(x).numpy())
-        trues.append(y.numpy())
-        masks.append(y_obs.numpy())
-        anchors.append(anchor.numpy())
-
-pred = scaler.inverse_targets(np.concatenate(preds))   # [n, 10, 2] em km/h e m/s2
-true = scaler.inverse_targets(np.concatenate(trues))
-mask = np.concatenate(masks)
-mae_kmh = np.abs(pred[..., 0] - true[..., 0])[mask].mean()
+```bash
+python train.py --model lstm --seed 0 --test-fold 0 --tag h64 --hparams '{"hidden": 64}'
 ```
 
-Para pôr os resíduos no mapa, `target_steps` devolve uma linha por janela e por horizonte, pela mesma ordem de `pred[..., 0].ravel()`. Cada linha traz viagem, veículo, instante, latitude, longitude, `cell_id`, rumo e a marca `edge`.
+O treino é igual para todos: Huber sobre os 10 passos, Adam, gradiente limitado a norma 1 e paragem antecipada pelo MAE da velocidade na validação, só nos passos observados. As opções `--lr`, `--weight-decay`, `--batch-size`, `--epochs` e `--patience` existem, mas usem as mesmas que o resto do grupo, salvo acordo.
 
-```python
-steps = target_steps(series, np.concatenate(anchors), split.t_out)
-steps["residuo_kmh"] = (true[..., 0] - pred[..., 0]).ravel()
+`--tag` dá nome a cada configuração de hiperparâmetros. Sem ela, a corrida seguinte do mesmo modelo, fold e seed escreve por cima da anterior. Cada corrida grava o checkpoint em `runs/<modelo>-<tag>_f<fold>_s<seed>.pt` e uma linha em `results/train_log.csv`, com o melhor MAE na validação. A afinação escolhe-se por esse ficheiro e nunca pelo teste.
+
+## Avaliar
+
+```bash
+python evaluate.py --baselines --test-fold 0
+python evaluate.py runs/lstm-h64_f0_s0.pt runs/lstm-h64_f0_s1.pt
 ```
+
+Cada avaliação escreve ou substitui uma linha em `results/results.csv`, identificada por corrida, seed e fold. A linha tem o MAE e o RMSE da velocidade e da aceleração nos passos observados, o MAE por horizonte, o número de parâmetros, o tempo de treino e o tempo de inferência por janela. Este ficheiro não tem coordenadas e vai para o repositório. Façam pull antes de avaliar e commit logo a seguir, para evitar conflitos.
+
+O tempo de treino inclui a validação de cada época. O tempo de inferência é medido em batches de 256 no CPU de quem corre, por isso só se compara entre corridas feitas na mesma máquina.
 
 ## Regras para a comparação ser justa
 
-- A tabela de comparação usa `test_fold=0`, `t_in=60`, `t_out=10` e as sementes 0 a 4. Quem mudar estes valores reporta-o como experiência à parte.
-- A paragem antecipada e a escolha de hiperparâmetros usam só `val_dl`. O `test_dl` serve só para o número final.
-- O treino usa Huber sobre os 10 passos, interpolados incluídos. As métricas usam só os passos observados, em km/h e m/s2.
-- O índice de criticidade não pode usar só o fold 0. As viagens de teste do fold 0 não deixam nenhuma célula com 5 ou mais viagens. Para o índice, treinem o modelo escolhido com `test_fold` de 0 a 6 e juntem as previsões de teste dos 7 folds. Cada viagem fica prevista por um modelo que nunca a viu, e passam a existir 574 células com 5 ou mais viagens.
+- A tabela de comparação usa `test_fold=0`, `t_in=60`, `t_out=10` e as sementes 0 a 4.
+- Os hiperparâmetros escolhem-se pela validação, em `results/train_log.csv`, com o mesmo número de configurações para cada modelo.
+- As métricas usam só os passos com observação GPS real, em km/h e m/s2. O `evaluate.py` já o faz.
+- Um modelo que não bata a persistência diz-se no relatório.
+
+## Índice de criticidade por troço
+
+O fold 0 sozinho não chega para o índice, porque as viagens de teste dele não deixam nenhuma célula com 5 ou mais viagens. Treinem o modelo escolhido com `--test-fold` de 0 a 6 e avaliem cada checkpoint com `--save-steps`.
+
+```bash
+python evaluate.py runs/lstm-h64_f3_s0.pt --save-steps
+```
+
+Cada ficheiro em `results/steps/` tem uma linha por janela e horizonte, com viagem, veículo, instante, `cell_id`, rumo, a marca `edge`, a marca `obs`, os valores previstos e reais e o resíduo `resid_speed_kmh`. Juntando os 7 ficheiros, cada viagem fica prevista por um modelo que nunca a viu.
+
+`segments.py` define as passagens por célula e grava `data/processed/v1/cells.parquet`. Uma passagem é uma sequência contínua de pelo menos 3 s de uma viagem dentro da mesma célula, sem os primeiros e os últimos 300 m de cada viagem. Uma célula é reportável com 5 ou mais passagens. A versão v1 tem 6 008 passagens e 595 células reportáveis, com uma mediana de 6 passagens por célula. A função `assign_passes` dá o identificador de passagem de cada linha da série, para agregar resíduos por passagem.
+
+## Figuras de caracterização
+
+```bash
+python -I caracterizacao.py --raw "<pasta com os CSV>" --processed data/processed/v1 --out figuras
+```
+
+O script grava 8 figuras em `figuras/` e escreve na consola os números que cada uma mostra, para citar no relatório. São elas: os intervalos entre registos, a distribuição da velocidade, a condução por hora, a duração e a distância das viagens, o acelerómetro por veículo, as observações reais face às interpoladas, as passagens por célula e o mapa das células. O mapa mostra o traçado dos percursos. Não o publiquem até o docente confirmar o que pode ir para o relatório e para a apresentação.
+
+## Usar os dados num notebook
+
+Para explorar fora do `train.py`, `get_loaders` devolve os mesmos loaders que o treino usa.
+
+```python
+from data import get_loaders, target_steps
+
+train_dl, val_dl, test_dl, scaler, series, split = get_loaders(test_fold=0, seed=0)
+for x, y, y_obs, anchor in train_dl:
+    ...  # x [256, 60, 8], y [256, 10, 2] normalizados, y_obs [256, 10]
+```
+
+`scaler.inverse_targets` passa as previsões para km/h e m/s2. `target_steps(series, anchors, 10)` devolve uma linha por janela e horizonte, pela mesma ordem de `pred[..., 0].ravel()`.
 
 ## Referência
 
@@ -123,30 +165,42 @@ As 66 viagens estão em 7 folds, por viagem, estratificados por veículo e equil
 
 - `series.parquet` tem uma linha por segundo, ordenada por viagem e instante. Além das entradas, traz `trip_id`, `vehicle`, `chunk_id`, `fold`, `t_utc`, `lat`, `lon`, `heading_deg`, `cell_id`, `dist_from_start_m`, `dist_to_end_m`, `edge`, `ev_green` e `ev_overspeed`.
 - `trips.parquet` tem uma linha por viagem, com veículo, fold, início, duração, distância, número de observações e de blocos.
+- `cells.parquet` tem uma linha por célula com passagens, escrito por `segments.py`.
 - `meta.json` guarda todos os limiares usados e as contagens por veículo e por fold.
 
 `cell_id` é a célula de 200 m de uma grelha fixa (latitude de referência 40,6). `edge` marca os primeiros e os últimos 300 m de cada viagem, que o índice exclui.
+
+`data_fingerprint.json`, na raiz, guarda a impressão digital de `series.parquet` e `trips.parquet` na versão congelada. `freeze.py` compara-a com os dados locais. Só se regrava com `python freeze.py --write` quando o grupo aprovar uma nova versão.
 
 ## Decisões e porquê
 
 | O que os dados mostram | O que o pré-processamento faz |
 | --- | --- |
 | Com 0 satélites (2 500 registos), o GPS dá velocidade 0 e posição congelada, mesmo em andamento | Registos com menos de 4 satélites contam como GPS em falta, não como paragens |
-| Amostragem irregular, mediana de 4 s entre registos, quase sempre entre 1 e 8 s | Grelha de 1 Hz, com `obs` e `since_obs_s` para o modelo saber que valores são reais |
+| Amostragem irregular, quase sempre entre 1 e 8 s (mediana de 4 s no V1 e de 2 s no V2) | Grelha de 1 Hz, com `obs` e `since_obs_s` para o modelo saber que valores são reais |
 | Interpolar pode pôr informação do futuro na entrada | As janelas terminam numa observação, as diferenças são para trás e o rumo só é levado para a frente. Um teste reconstrói viagens cortadas na âncora e exige valores iguais |
 | 246 falhas de 30 a 300 s com a ignição ligada | Falha acima de 30 s parte o bloco e nenhuma janela a atravessa. Exceção: até 120 s com o veículo parado nas duas pontas |
-| Acelerómetros montados com orientações diferentes nos dois veículos | Normalização do acelerómetro por veículo |
+| Medianas do acelerómetro com sinais opostos nos eixos x e y entre os dois veículos | Normalização do acelerómetro por veículo |
 | Os mesmos percursos repetem-se ao longo dos dias | Divisão por viagem, nunca por janela. A normalização só vê viagens de treino |
 | Veículos estacionados enviam um registo por hora | Viagens separadas por falhas acima de 300 s, sem as pontas paradas, e só com 120 s e 500 m ou mais |
 
-## Valores de controlo
+## Valores de referência
 
-No fold 0, sobre os 5 241 passos de alvo observados, a persistência (a velocidade fica igual) tem MAE de 5,64 km/h e RMSE de 8,61 km/h. A aceleração constante fica pior, com MAE de 6,17 km/h e RMSE de 9,67 km/h. Um modelo que não bata a persistência não aprendeu nada útil. Estes números vieram de um script de verificação. Os oficiais saem do `evaluate.py`.
+No fold 0, sobre os 5 241 passos de alvo observados, o `evaluate.py` dá estes valores.
+
+| Corrida | MAE velocidade (km/h) | RMSE velocidade (km/h) | MAE aceleração (m/s2) |
+| --- | --- | --- | --- |
+| Persistência | 5,64 | 8,61 | 0,32 |
+| Aceleração constante | 6,17 | 9,67 | 0,37 |
+| `linear` (seed 0) | 4,50 | 6,71 | 0,26 |
+
+O `linear` treina em cerca de 8 s e serve para confirmar que o circuito funciona. Uma arquitetura que não bata o `linear` tem de ser explicada no relatório.
 
 ## Limitações conhecidas
 
-- Só 26% das linhas a 1 Hz são observações reais. Em média, 2,6 dos 10 passos de alvo de cada janela são observados, e 20 janelas de teste do fold 0 não têm nenhum.
-- Há poucas paragens nos dados. Dentro das viagens, só 152 de 16 006 observações válidas têm velocidade 0, e só 3,2% das linhas a 1 Hz estão abaixo de 1 km/h. O equipamento regista pouco com o veículo parado. Por isso, um semáforo aparece mais como travagem e velocidade baixa do que como tempo parado.
+- Só 25% das linhas a 1 Hz são observações reais. Em média, 2,6 dos 10 passos de alvo de cada janela são observados, e 20 janelas de teste do fold 0 não têm nenhum.
+- Há poucas paragens nos dados. Dentro das viagens, só 152 de 16 006 observações válidas têm velocidade 0. O equipamento regista pouco com o veículo parado. Por isso, um semáforo aparece mais como travagem e velocidade baixa do que como tempo parado.
+- Os dois veículos circulam em zonas diferentes. Nenhuma célula tem passagens dos dois, e das 595 células reportáveis 571 são do V1 e 24 do V2. O teste de treinar no V1 e testar no V2 mede, ao mesmo tempo, a mudança de veículo e a mudança de zona.
 - O V2 tem 24 viagens e cerca de 2,2 h de dados, e só 269 das 2 019 janelas de teste do fold 0. As métricas só do V2 vão ter muito ruído.
 - Depois de normalizadas, algumas entradas têm caudas longas. No percentil 99,9, `yaw_rate_dps` chega a 25 e `accel_ms2` a 7,5. Se o treino ficar instável, limitem os valores dentro do modelo e digam-no no relatório.
 - Uma célula de 200 m pode ter mais do que uma estrada e os dois sentidos. `heading_deg` está na série para quem quiser separar por sentido.

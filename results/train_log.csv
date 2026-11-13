@@ -1,0 +1,2 @@
+run,model,seed,test_fold,best_val_mae_kmh,best_epoch,epochs_run,train_time_s,n_params,lr,weight_decay,batch_size,hparams,checkpoint
+linear,linear,0,0,4.4978,31,41,8.0489,9620,0.001,0.0,256,{},runs\linear_f0_s0.pt
