@@ -1,10 +1,33 @@
-# Projeto : código comum
+# Projeto: troços críticos a partir da telemetria
 
-Esta pasta tem tudo o que os quatro modelos partilham: pré-processamento, janelas, divisão por viagem, treino, avaliação, troços e figuras de caracterização. Todos treinam e avaliam da mesma maneira. Assim, as diferenças na tabela de resultados vêm da arquitetura e não do código à volta.
+Trabalho prático 2 de Redes Neuronais e Aprendizagem Profunda. Usamos o veículo como sensor. Uma rede neuronal vê os últimos 60 s de condução e prevê a variação da velocidade nos 10 s seguintes, sem saber onde o carro está. Onde a rede erra sempre no mesmo sítio, em muitas passagens, é a estrada que obriga a abrandar ou a travar. Esse erro, agregado por troço de 200 m, é o índice de criticidade.
 
-Cada membro escreve só a classe do seu modelo em `models/`. Para o passo a passo em linguagem simples, leiam o [GUIA.md](GUIA.md). Este README é a referência técnica.
+## Por onde começar
+
+- **Vais implementar um modelo?** Lê o [GUIA.md](GUIA.md). Explica em linguagem simples, passo a passo, tudo o que tens de fazer na fase das arquiteturas.
+- **Precisas de um detalhe técnico?** Está neste README, a partir de [Preparar os dados](#preparar-os-dados).
+
+Os dados, o treino e a avaliação já estão feitos e são iguais para todos. Cada membro escreve só a classe do seu modelo em `models/`. Assim, as diferenças na tabela de resultados vêm da arquitetura e não do código à volta.
 
 Não alterem os outros ficheiros por conta própria. Uma alteração ao pré-processamento passa a ser uma nova versão dos dados, combinada no grupo, e todos voltam a gerar os dados e a correr os modelos.
+
+## O que está em cada ficheiro
+
+| Ficheiro | Para que serve |
+| --- | --- |
+| `GUIA.md` | Guia passo a passo da fase das arquiteturas |
+| `preprocess.py` | Lê os CSV brutos e gera os dados a 1 Hz em `data/processed/v1` |
+| `freeze.py` e `data_fingerprint.json` | Confirmam que os dados gerados são iguais à versão congelada |
+| `data.py` | Janelas, divisão em treino, validação e teste, normalização e loaders do PyTorch |
+| `models/` | Um ficheiro por arquitetura. `linear.py` é o exemplo mais pequeno |
+| `train.py` | Treina um modelo e grava o checkpoint em `runs/` |
+| `evaluate.py` | Avalia checkpoints e referências e escreve em `results/results.csv` |
+| `segments.py` | Passagens por célula de 200 m, para o índice de criticidade |
+| `caracterizacao.py` | Figuras de caracterização dos dados para o relatório |
+| `results/results.csv` | Resultados no teste, um por corrida, seed e fold. Vai para o git |
+| `results/train_log.csv` | Melhor erro na validação de cada treino, para a afinação. Vai para o git |
+| `tests/` | Testes automáticos, com `python -m pytest -q tests` |
+| `conftest.py` | Deixa os testes importar os módulos da raiz |
 
 ## Preparar os dados
 
@@ -44,9 +67,11 @@ Não alterem os outros ficheiros por conta própria. Uma alteração ao pré-pro
 
 5. Corram os testes. A variável `IAMGR_RAW` aponta para a pasta de CSV e ativa os dois testes que comparam com os dados brutos.
 
-   ```bash
-   IAMGR_RAW="<pasta com os CSV>" python -m pytest -q tests
+   ```powershell
+   $env:IAMGR_RAW = "<pasta com os CSV>"; python -m pytest -q tests
    ```
+
+   No bash é `IAMGR_RAW="<pasta com os CSV>" python -m pytest -q tests`.
 
    Com `IAMGR_RAW` definida passam 38 testes. Sem ela, 2 ficam ignorados.
 
@@ -103,7 +128,7 @@ O tempo de treino inclui a validação de cada época. O tempo de inferência é
 1. **Afinação no fold 0.** Cada arquitetura experimenta no máximo 10 configurações com `--test-fold 0` e escolhe a de menor `best_val_mae_kmh` em `results/train_log.csv`. A escolha nunca olha para o teste.
 2. **Resultado final nos 7 folds.** A configuração escolhida treina com `--test-fold` de 0 a 6 e seed 0, e cada checkpoint é avaliado. A comparação usa o `--summary`.
 
-Comparamos nos 7 folds e não só no fold 0 porque o fold 0 tem poucas viagens. Uma só viagem dá 50% dos passos avaliados no teste do fold 0, e o MAE da persistência varia entre 4,77 e 5,65 km/h de fold para fold. As 5 seeds que o plano previa só medem a variação da inicialização, não esta. No fold 0 sozinho, uma diferença de 0,3 km/h entre arquiteturas não se distingue do acaso. Com os 7 folds, cada viagem conta uma vez no teste. As mesmas corridas dão as previsões fora do treino que o índice de criticidade precisa.
+Comparamos nos 7 folds e não só no fold 0 porque o fold 0 tem poucas viagens. Uma só viagem dá 50% dos passos avaliados no teste do fold 0, e o MAE da persistência varia entre 4,77 e 5,65 km/h de fold para fold. Repetir o fold 0 com várias seeds só mediria a variação da inicialização, não esta. No fold 0 sozinho, uma diferença de 0,3 km/h entre arquiteturas não se distingue do acaso. Com os 7 folds, cada viagem conta uma vez no teste. As mesmas corridas dão as previsões fora do treino que o índice de criticidade precisa.
 
 ## Índice de criticidade por troço
 
@@ -176,7 +201,7 @@ A primeira versão usava a velocidade e a aceleração como dois alvos, com a es
 
 ### Divisão
 
-As 66 viagens estão em 7 folds, por viagem, estratificados por veículo e equilibrados em tempo em movimento. Com `test_fold=k`, o teste é o fold k, a validação é o fold (k+1) mod 7 e o treino são os outros 5. No fold 0 isto dá 10 175, 1 932 e 2 018 janelas, de 49, 9 e 8 viagens.
+As 66 viagens estão em 7 folds, por viagem, estratificados por veículo e equilibrados em tempo em movimento. Cada fold tem 6 viagens do V1 e 2 a 4 do V2. Com `test_fold=k`, o teste é o fold k, a validação é o fold (k+1) mod 7 e o treino são os outros 5. No fold 0 isto dá 10 175, 1 932 e 2 018 janelas (72%, 14% e 14%), de 49, 9 e 8 viagens. A secção 3 do [GUIA.md](GUIA.md) explica a divisão em linguagem simples, com a tabela dos 7 casos.
 
 ### Ficheiros em `data/processed/v1`
 

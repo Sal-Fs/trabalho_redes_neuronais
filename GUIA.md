@@ -49,8 +49,8 @@ Já não precisas de tratar dos dados. O pré-processamento está feito, revisto
 - **Janela.** Um bocado de 70 segundos de uma viagem. Os primeiros 60 segundos são a entrada da rede. Os 10 seguintes são o que ela tem de prever.
 - **Batch.** Um conjunto de 256 janelas que a rede processa de uma vez.
 - **Época.** Uma passagem completa por todas as janelas de treino.
-- **Treino, validação e teste.** As viagens estão separadas em três grupos. A rede aprende com as de treino. A validação serve para decidir quando parar e qual a melhor configuração. O teste só serve para o número final. Uma viagem nunca aparece em dois grupos, para a rede não ser avaliada em viagens que já viu.
-- **Fold.** As 66 viagens estão divididas em 7 partes, chamadas folds. Com `--test-fold 0`, o fold 0 é o teste, o fold 1 é a validação e os outros 5 são o treino. Com `--test-fold 3`, o teste é o fold 3, e assim por diante. A afinação faz-se sempre com `--test-fold 0`. O resultado final usa os 7, para cada viagem ser testada uma vez.
+- **Treino, validação e teste.** As viagens estão separadas em três grupos. A rede aprende com as de treino. A validação serve para decidir quando parar e qual a melhor configuração. O teste só serve para o número final. Explicado em detalhe na secção 3.
+- **Fold.** Uma das 7 partes em que as 66 viagens estão divididas. O `--test-fold` escolhe que fold é o teste. Explicado em detalhe na secção 3.
 - **Normalização.** Os valores são transformados para ficarem numa escala parecida, à volta de 0. O código faz isto sozinho, e as métricas finais voltam a km/h e m/s2.
 - **Seed.** O número que fixa o acaso: os pesos iniciais e a ordem dos batches. Com a mesma seed, o resultado repete-se. Usamos sempre a seed 0, que é o valor por omissão.
 - **Paragem antecipada.** No fim de cada época, o código mede o erro na validação. Se o erro não melhorar durante 10 épocas seguidas, o treino para e fica guardada a melhor época. Isto evita que a rede decore o treino.
@@ -62,7 +62,57 @@ Já não precisas de tratar dos dados. O pré-processamento está feito, revisto
 - **Tag.** O nome que dás a uma configuração, por exemplo `h64`. Serve para os resultados de configurações diferentes não se apagarem uns aos outros.
 - **Checkpoint.** O ficheiro `.pt` com os pesos da rede treinada. Fica na pasta `runs/`.
 
-## 3. Preparar o computador
+## 3. Treino, validação e teste
+
+Os dados já estão divididos em treino, validação e teste. Não tens de separar nada: o código faz a divisão sozinho sempre que treinas ou avalias.
+
+### Como está dividido
+
+As 66 viagens estão repartidas por 7 grupos, chamados folds. Cada viagem está num só fold, e cada fold tem viagens dos dois veículos. Quando corres um comando com `--test-fold k`:
+
+- o fold k é o **teste**;
+- o fold a seguir, k+1, é a **validação**;
+- os outros 5 folds são o **treino**.
+
+Uma viagem nunca está em dois grupos ao mesmo tempo. A tabela mostra os 7 casos. Depois do fold 6 volta-se ao fold 0.
+
+| `--test-fold` | Teste | Validação | Treino |
+| --- | --- | --- | --- |
+| 0 | fold 0 | fold 1 | folds 2, 3, 4, 5 e 6 |
+| 1 | fold 1 | fold 2 | folds 0, 3, 4, 5 e 6 |
+| 2 | fold 2 | fold 3 | folds 0, 1, 4, 5 e 6 |
+| 3 | fold 3 | fold 4 | folds 0, 1, 2, 5 e 6 |
+| 4 | fold 4 | fold 5 | folds 0, 1, 2, 3 e 6 |
+| 5 | fold 5 | fold 6 | folds 0, 1, 2, 3 e 4 |
+| 6 | fold 6 | fold 0 | folds 1, 2, 3, 4 e 5 |
+
+### Os números do fold 0
+
+O fold 0 é o que usas para afinar. Fica assim:
+
+| Grupo | Folds | Viagens | Janelas | Parte das janelas |
+| --- | --- | --- | --- | --- |
+| Treino | 2 a 6 | 49 | 10 175 | 72% |
+| Validação | 1 | 9 | 1 932 | 14% |
+| Teste | 0 | 8 | 2 018 | 14% |
+
+O `train.py` mostra os números do treino e da validação logo na primeira linha. Com o modelo linear é esta:
+
+```
+linear fold 0 seed 0: 4810 params, 10175 train / 1932 val windows
+```
+
+### Para que serve cada grupo
+
+- **Treino.** A rede aprende os pesos com estas viagens. A normalização dos dados também é calculada só com elas.
+- **Validação.** No fim de cada época, o código mede o erro nestas viagens. Serve para parar o treino na altura certa e para escolheres a melhor configuração.
+- **Teste.** Serve só para o número final, que o `evaluate.py` calcula. Nunca o uses para escolher nada.
+
+### Porque é que se divide por viagem
+
+As janelas de uma viagem são quase iguais entre si: duas janelas seguidas partilham quase todos os 60 segundos. Se as janelas de uma viagem fossem umas para o treino e outras para o teste, a rede seria testada em segundos que já viu no treino. O erro pareceria mais pequeno do que é. Com a divisão por viagem, o teste é sempre feito em viagens que a rede nunca viu.
+
+## 4. Preparar o computador
 
 Fazes isto uma só vez. Os comandos são para o PowerShell do Windows.
 
@@ -111,7 +161,7 @@ Fazes isto uma só vez. Os comandos são para o PowerShell do Windows.
 
    Tem de acabar com `passed` e sem `failed`. É normal aparecerem 2 testes `skipped`.
 
-## 4. Escrever o teu modelo
+## 5. Escrever o teu modelo
 
 ### O que a rede recebe
 
@@ -174,7 +224,7 @@ class MLP(nn.Module):
 
 O `train.py` escreve o número logo na primeira linha. Modelos pequenos chegam, porque há poucos dados (cerca de 10 mil janelas de treino). Entre 10 mil e 100 mil parâmetros é um bom ponto de partida.
 
-## 5. Confirmar que o modelo aprende
+## 6. Confirmar que o modelo aprende
 
 Antes de treinar a sério, confirma que o modelo consegue decorar um só batch. Se não conseguir, há um erro no modelo, por exemplo uma forma errada ou uma camada mal ligada.
 
@@ -190,7 +240,7 @@ overfit linear on 256 windows: first loss 0.70623, final 0.03997 (5.7% of first)
 
 A perda final deve ficar abaixo de 10% da primeira. Quanto maior o modelo, mais perto de 0 deve chegar.
 
-## 6. Primeira corrida
+## 7. Primeira corrida
 
 ```powershell
 python train.py --model mlp --tag base
@@ -226,7 +276,7 @@ Compara o teu `val_mae_kmh` com o do modelo linear no mesmo fold:
 
 O teu modelo deve ficar abaixo do linear. Se não ficar, não é um desastre, mas tem de ser explicado no relatório.
 
-## 7. Afinar os hiperparâmetros
+## 8. Afinar os hiperparâmetros
 
 Agora experimentas configurações diferentes. Cada configuração tem uma tag diferente:
 
@@ -245,7 +295,7 @@ Para escolher a melhor, abre `results/train_log.csv` (no Excel, por exemplo). Ca
 
 **Nunca escolhas pelo teste.** Se escolheres a configuração que tem melhor resultado no teste, o número final deixa de ser honesto.
 
-## 8. Resultado final nos 7 folds
+## 9. Resultado final nos 7 folds
 
 ### Porquê 7 folds
 
@@ -280,7 +330,7 @@ O resumo tem uma linha por modelo e configuração:
 
 Nos 7 folds, o modelo linear tem um erro médio de 4,04 km/h e a persistência 5,32 km/h.
 
-## 9. Enviar para o GitHub
+## 10. Enviar para o GitHub
 
 Faz sempre `git pull` antes de avaliar e envia logo a seguir. Assim não há conflitos nos ficheiros de resultados, que são partilhados.
 
@@ -293,7 +343,7 @@ git push
 
 Troca `models/mlp.py` pelo teu ficheiro. Os checkpoints (`runs/`) e os dados (`data/`) ficam só no teu computador, e o `.gitignore` já os deixa de fora.
 
-## 10. Regras
+## 11. Regras
 
 - **Não alteres** `preprocess.py`, `data.py`, `train.py` nem `evaluate.py`. Se achares que algo está mal, diz ao grupo, e muda-se para todos ao mesmo tempo.
 - **Afina no fold 0** e faz o resultado final nos 7 folds.
@@ -303,7 +353,7 @@ Troca `models/mlp.py` pelo teu ficheiro. Os checkpoints (`runs/`) e os dados (`d
 - **Toma notas** do que experimentaste, do resultado e do porquê. Vai fazer falta para o relatório.
 - **Os dados, as figuras e os mapas são privados.** Não os mostres fora do grupo.
 
-## 11. Quando algo corre mal
+## 12. Quando algo corre mal
 
 - **`ModuleNotFoundError: model 'mlp' needs models/mlp.py`.** O ficheiro não existe ou tem outro nome. Confirma o nome na tabela da secção 1.
 - **`has no class MLP`.** O ficheiro existe, mas a classe tem outro nome. O nome tem de ser exatamente o da tabela.
@@ -315,7 +365,7 @@ Troca `models/mlp.py` pelo teu ficheiro. Os checkpoints (`runs/`) e os dados (`d
 - **`data match frozen v1` não aparece.** Os teus dados são diferentes dos do grupo. Confirma que copiaste os 13 CSV e volta a correr o `preprocess.py`.
 - **O `evaluate.py` diz que não encontra o ficheiro.** Confirma o nome em `runs/`. O nome é `<modelo>-<tag>_f<fold>_s0.pt`.
 
-## 12. O que vem a seguir
+## 13. O que vem a seguir
 
 - **Análise de erros (semana de 30 nov).** Cada membro estuda onde o seu modelo erra mais: a que velocidades, em que horizontes e em que viagens.
 - **Índice de criticidade.** Usa as 7 corridas finais do modelo escolhido, avaliadas com `--save-steps`. Os detalhes estão no `README.md`, na secção sobre o índice.
