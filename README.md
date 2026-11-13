@@ -1,4 +1,4 @@
-# Projeto 2: código comum
+# Projeto : código comum
 
 Esta pasta tem tudo o que os quatro modelos partilham: pré-processamento, janelas, divisão por viagem, treino, avaliação, troços e figuras de caracterização. Todos treinam e avaliam da mesma maneira. Assim, as diferenças na tabela de resultados vêm da arquitetura e não do código à volta.
 
