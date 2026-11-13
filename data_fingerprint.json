@@ -1,0 +1,45 @@
+{
+  "version": "v1",
+  "series": {
+    "rows": 62778,
+    "columns": [
+      "trip_id",
+      "vehicle",
+      "chunk_id",
+      "fold",
+      "t_utc",
+      "speed_kmh",
+      "accel_ms2",
+      "yaw_rate_dps",
+      "acc_x_mg",
+      "acc_y_mg",
+      "acc_z_mg",
+      "obs",
+      "since_obs_s",
+      "lat",
+      "lon",
+      "heading_deg",
+      "cell_id",
+      "dist_from_start_m",
+      "dist_to_end_m",
+      "edge",
+      "ev_green",
+      "ev_overspeed"
+    ],
+    "sha256": "b3f88ff641480f0bce12f090f4ef73629fb94257aec539efa1d1fa218a6f6b76"
+  },
+  "trips": {
+    "rows": 66,
+    "columns": [
+      "trip_id",
+      "vehicle",
+      "fold",
+      "start_utc",
+      "duration_s",
+      "distance_km",
+      "n_obs",
+      "n_chunks"
+    ],
+    "sha256": "f3360ff72ea1a4679efc3049614a09b4d25213080fe41f9981a53933b494604f"
+  }
+}
