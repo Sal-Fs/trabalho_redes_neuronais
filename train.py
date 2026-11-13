@@ -50,6 +50,23 @@ def _step(model, opt, loss_fn, x, y):
     return loss.item()
 
 
+def parse_hp(items):
+    """['hidden=64', 'cell=gru'] -> {'hidden': 64, 'cell': 'gru'}; values are JSON when they parse, else strings.
+
+    Exists because Windows PowerShell 5.1 strips the inner quotes of --hparams '{"hidden": 64}'.
+    """
+    out = {}
+    for item in items:
+        key, sep, value = item.partition("=")
+        if not sep or not key:
+            raise ValueError(f"--hp expects key=value, got {item!r}")
+        try:
+            out[key] = json.loads(value)
+        except json.JSONDecodeError:
+            out[key] = value
+    return out
+
+
 def run_name(model_name, tag=None):
     if tag is None:
         return model_name
@@ -80,7 +97,7 @@ def train(model_name, hparams=None, seed=0, test_fold=0, *, tag=None, epochs=100
     args = {"model": model_name, "tag": tag, "hparams": hparams, "seed": seed, "test_fold": test_fold, "epochs": epochs,
             "patience": patience, "lr": lr, "weight_decay": weight_decay, "batch_size": batch_size,
             "huber_delta": huber_delta, "processed": str(processed), "out": str(out), "t_in": t_in, "t_out": t_out}
-    (train_dl, val_dl, _, scaler, _, _), model, opt, loss_fn = _setup(
+    (train_dl, val_dl, _, _, _, _), model, opt, loss_fn = _setup(
         model_name, hparams, seed, test_fold, lr, weight_decay, batch_size, huber_delta, processed, t_in, t_out)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     log(f"{model_name} fold {test_fold} seed {seed}: {n_params} params, "
@@ -95,7 +112,7 @@ def train(model_name, hparams=None, seed=0, test_fold=0, *, tag=None, epochs=100
         for x, y, _, _ in train_dl:
             total += _step(model, opt, loss_fn, x, y) * len(x)
             n += len(x)
-        pred, true, obs, _, _ = predict(model, val_dl, scaler)
+        pred, true, obs, _, _ = predict(model, val_dl)
         val = metrics(pred, true, obs)["mae_speed"]
         history.append({"epoch": epoch, "train_loss": total / n, "val_mae_kmh": val})
         improved = val < best_val
@@ -158,6 +175,8 @@ def main():
     parser.add_argument("--model", required=True, choices=sorted(models.REGISTRY))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--test-fold", type=int, default=0)
+    parser.add_argument("--hp", action="append", default=[], metavar="KEY=VALUE",
+                        help="one model hyperparameter, repeatable: --hp hidden=64 --hp dropout=0.1")
     parser.add_argument("--hparams", default="{}", help="JSON object passed to the model constructor")
     parser.add_argument("--tag", help="name of this hyperparameter configuration, e.g. h64; part of the run name")
     parser.add_argument("--train-log", default="results/train_log.csv", help="validation log of every training run")
@@ -177,6 +196,10 @@ def main():
         parser.error(f"--hparams is not valid JSON: {e}")
     if not isinstance(hparams, dict):
         parser.error("--hparams must be a JSON object")
+    try:
+        hparams.update(parse_hp(args.hp))
+    except ValueError as e:
+        parser.error(str(e))
 
     common = dict(lr=args.lr, weight_decay=args.weight_decay, batch_size=args.batch_size,
                   huber_delta=args.huber_delta, processed=args.processed)

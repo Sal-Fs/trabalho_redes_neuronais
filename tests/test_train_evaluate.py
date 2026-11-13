@@ -84,21 +84,21 @@ def test_checkpoint_roundtrip_reproduces_predictions(processed, tmp_path):
 
     assert path == tmp_path / "linear_f0_s0.pt"
     reloaded, ckpt = evaluate.load_checkpoint(path)
-    assert ckpt["n_params"] == 8 * 60 * 10 * 2 + 10 * 2
+    assert ckpt["n_params"] == 8 * 60 * 10 * 1 + 10 * 1
     assert ckpt["epochs_run"] == 2 and len(ckpt["history"]) == 2
     assert ckpt["best_epoch"] in (1, 2)
     assert ckpt["best_val_mae_kmh"] == min(h["val_mae_kmh"] for h in ckpt["history"])
     assert (ckpt["model"], ckpt["seed"], ckpt["test_fold"], ckpt["t_in"], ckpt["t_out"]) == ("linear", 0, 0, 60, 10)
-    assert (ckpt["n_features"], ckpt["n_targets"], ckpt["hparams"]) == (8, 2, {})
+    assert (ckpt["n_features"], ckpt["n_targets"], ckpt["hparams"]) == (8, 1, {})
     assert ckpt["train_time_s"] > 0
     assert ckpt["args"]["epochs"] == 2
 
     _, _, test_dl, scaler, _, _ = get_loaders(processed, test_fold=0)
-    pred_mem, true, obs, anchors, infer_ms = evaluate.predict(trained, test_dl, scaler)
-    pred_disk, _, _, anchors_disk, _ = evaluate.predict(reloaded, test_dl, scaler)
+    pred_mem, true, obs, anchors, infer_ms = evaluate.predict(trained, test_dl)
+    pred_disk, _, _, anchors_disk, _ = evaluate.predict(reloaded, test_dl)
     np.testing.assert_array_equal(pred_disk, pred_mem)
     np.testing.assert_array_equal(anchors_disk, anchors)
-    assert pred_mem.shape == (2019, 10, 2) and obs.sum() == 5241
+    assert pred_mem.shape == (2018, 10, 2) and obs.sum() == 5241
     assert infer_ms > 0
 
 
@@ -131,6 +131,30 @@ def test_tagged_runs_keep_separate_checkpoints_log_and_results(processed, tmp_pa
     assert set(results["model"]) == {"linear"}
     with pytest.raises(ValueError, match="tag"):
         train.run_name("linear", "h 64")
+
+
+def test_hp_pairs_parse_to_typed_values():
+    assert train.parse_hp(["hidden=64", "dropout=0.1", "cell=gru", "bidirectional=true", "kernels=[3,5]"]) == {
+        "hidden": 64, "dropout": 0.1, "cell": "gru", "bidirectional": True, "kernels": [3, 5]}
+    with pytest.raises(ValueError, match="key=value"):
+        train.parse_hp(["hidden"])
+
+
+def test_summary_pools_folds_by_observed_steps():
+    def row(run, fold, mae, rmse, n):
+        m = {"mae_speed": mae, "rmse_speed": rmse, "mae_accel": 0.1, "rmse_accel": 0.2, "n_windows": 1,
+             "n_obs_steps": n}
+        return evaluate.result_row(run, 0, fold, m, n_params=7)
+
+    table = pd.DataFrame([row("linear", 0, 4.0, 5.0, 100), row("linear", 1, 6.0, 8.0, 300),
+                          row("mlp", 0, 3.0, 4.0, 100), row("mlp", 1, 7.0, 9.0, 300)])
+    out = evaluate.summarise(table).set_index("run")
+
+    assert out.loc["linear", "mae_speed"] == pytest.approx(5.5)
+    assert out.loc["mlp", "mae_speed"] == pytest.approx(6.0)
+    assert out.loc["mlp", "rmse_speed"] == pytest.approx(math.sqrt((16 * 100 + 81 * 300) / 400), abs=1e-4)
+    assert out.loc["mlp", "better_than_linear"] == "1/2"
+    assert out.loc["mlp", "folds"] == 2
 
 
 def test_overfit_batch_memorises_linear(processed):

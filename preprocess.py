@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 FEATURES = ("speed_kmh", "accel_ms2", "yaw_rate_dps", "acc_x_mg", "acc_y_mg", "acc_z_mg", "obs", "since_obs_s")
-TARGETS = ("speed_kmh", "accel_ms2")
+TARGETS = ("speed_kmh",)
 K_FOLDS = 7
 VERSION = "v1"
 MIN_SATELLITES = 4
@@ -166,22 +166,21 @@ def resample_chunk(obs, acc_t, acc_vals, ev):
 
 
 def build_trip(trip):
-    """Trimmed trip records -> (1 Hz frame with a local `chunk` index, number of invalid fixes used as anchors)."""
+    """Trimmed trip records -> 1 Hz frame with a local `chunk` index, or None if no chunk is long enough."""
     obs_all = trip[trip["valid"]]
     has_acc = trip[ACC_COLS].notna().all(axis=1)
     acc_t = trip.loc[has_acc, "t"].to_numpy()
     acc_vals = trip.loc[has_acc, ACC_COLS].to_numpy(dtype=float)
     ev = trip.set_index("t")[["ev_green", "ev_overspeed"]]
 
-    frames, invalid_used = [], 0
+    frames = []
     for start, end in chunk_bounds(obs_all["t"].to_numpy(), obs_all["speed_kmh"].to_numpy()):
         obs = obs_all.iloc[start: end + 1]
         if obs["t"].iloc[-1] - obs["t"].iloc[0] + 1 < CHUNK_MIN_LEN_S:
             continue
-        invalid_used += int((obs["satellites"] < MIN_SATELLITES).sum())
         frames.append(resample_chunk(obs, acc_t, acc_vals, ev).assign(chunk=len(frames)))
     if not frames:
-        return None, invalid_used
+        return None
 
     out = pd.concat(frames, ignore_index=True)
     lat, lon = out["lat"].to_numpy(), out["lon"].to_numpy()
@@ -192,7 +191,7 @@ def build_trip(trip):
     out["cell_id"] = (np.floor(lat / CELL_DY).astype(np.int64).astype(str) + "_"
                       + np.floor(lon / CELL_DX).astype(np.int64).astype(str))
     out["t_utc"] = pd.to_datetime(out["t"], unit="s", utc=True)
-    return out, invalid_used
+    return out
 
 
 def assign_folds(trips):
@@ -211,10 +210,9 @@ def run(raw_dir, out_dir):
     raw, file_hashes = load_raw(raw_dir)
     records = collapse_seconds(raw)
 
-    built, invalid_used = [], 0
+    built = []
     for trip in split_trips(records):
-        series, n_invalid = build_trip(trip)
-        invalid_used += n_invalid
+        series = build_trip(trip)
         if series is not None:
             built.append((trip, series))
 
@@ -267,7 +265,6 @@ def run(raw_dir, out_dir):
         "lat0": LAT0, "cell_m": CELL_M, "cell_dy_deg": CELL_DY, "cell_dx_deg": CELL_DX,
         "k_folds": K_FOLDS, "features": list(FEATURES), "targets": list(TARGETS),
         "raw_rows": int(len(raw)), "collapsed_records": int(len(records)),
-        "invalid_fix_rows_used": invalid_used,
         "acc_missing_rows": int(series[ACC_COLS].isna().any(axis=1).sum()),
         "per_vehicle": counts("vehicle"), "per_fold": counts("fold"),
         "moving_hours_per_fold": {str(k): float(h) for k, h in moving_h.items()},
@@ -277,8 +274,7 @@ def run(raw_dir, out_dir):
 
     print(f"raw rows {len(raw)} -> per-second records {len(records)} -> 1 Hz rows {len(series)}")
     print("trips kept: " + ", ".join(f"{v} {n}" for v, n in trips["vehicle"].value_counts().sort_index().items()))
-    print(f"chunks {series['chunk_id'].nunique()}, invalid fixes used {invalid_used}, "
-          f"rows with missing accelerometer {meta['acc_missing_rows']}")
+    print(f"chunks {series['chunk_id'].nunique()}, rows with missing accelerometer {meta['acc_missing_rows']}")
     print("moving hours per fold: " + ", ".join(f"{k}: {h:.2f}" for k, h in moving_h.items()))
     return meta
 

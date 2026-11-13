@@ -3,6 +3,7 @@
 Usage:
   python evaluate.py --baselines --test-fold 0
   python evaluate.py runs/lstm_f0_s0.pt [more .pt ...] [--save-steps]
+  python evaluate.py --summary
 """
 import argparse
 import json
@@ -15,8 +16,7 @@ import pandas as pd
 import torch
 
 import models
-from data import get_loaders, load_series, make_split, target_steps
-from preprocess import TARGETS
+from data import EVAL_COLS, K_FOLDS, get_loaders, load_series, make_split, target_steps
 
 KEY = ["run", "seed", "test_fold"]
 HEAD_COLS = [*KEY, "model", "n_params", "train_time_s", "infer_ms_per_window", "best_epoch",
@@ -56,7 +56,7 @@ def _target_rows(anchors, t_out):
 def observed_targets(series, anchors, t_out):
     """Unscaled targets [n, t_out, 2] and the observed mask [n, t_out], read straight from the series."""
     rows = _target_rows(anchors, t_out)
-    return series[list(TARGETS)].to_numpy(dtype=np.float64)[rows], series["obs"].to_numpy()[rows].astype(bool)
+    return series[list(EVAL_COLS)].to_numpy(dtype=np.float64)[rows], series["obs"].to_numpy()[rows].astype(bool)
 
 
 def persistence(series, anchors, t_out):
@@ -90,26 +90,27 @@ def constant_accel(series, anchors, t_out):
 BASELINES = {"persistence": persistence, "constant_accel": constant_accel}
 
 
-def predict(model, loader, scaler):
-    """Unscaled (pred, true, obs, anchors, infer_ms_per_window) in loader order.
+def predict(model, loader):
+    """(pred, true, obs, anchors, infer_ms_per_window) in loader order; pred and true are [n, t_out, 2] in
+    km/h and m/s2, with acceleration derived from the predicted speeds.
 
     infer_ms_per_window is the wall time of the forward passes alone divided by the number of windows.
     """
     model.eval()
-    preds, trues, masks, anchors = [], [], [], []
+    preds, anchors = [], []
     forward_s = 0.0
     with torch.no_grad():
-        for x, y, y_obs, anchor in loader:
+        for x, _, _, anchor in loader:
             t0 = time.perf_counter()
             out = model(x)
             forward_s += time.perf_counter() - t0
             preds.append(out.numpy())
-            trues.append(y.numpy())
-            masks.append(y_obs.numpy())
             anchors.append(anchor.numpy())
     anchors = np.concatenate(anchors)
-    return (scaler.inverse_targets(np.concatenate(preds)), scaler.inverse_targets(np.concatenate(trues)),
-            np.concatenate(masks), anchors, 1000.0 * forward_s / max(len(anchors), 1))
+    ds = loader.dataset
+    true, obs = ds.truth(anchors)
+    return (ds.decode(np.concatenate(preds), anchors), true, obs, anchors,
+            1000.0 * forward_s / max(len(anchors), 1))
 
 
 def load_checkpoint(path):
@@ -174,15 +175,39 @@ def evaluate_baselines(processed, test_fold, t_in=60, t_out=10, steps_dir=None):
 def evaluate_checkpoint(path, processed, steps_dir=None):
     model, ckpt = load_checkpoint(path)
     t_out = ckpt["t_out"]
-    _, _, test_dl, scaler, series, _ = get_loaders(processed, ckpt["test_fold"], ckpt["t_in"], t_out, seed=ckpt["seed"])
-    pred, _, _, anchors, infer_ms = predict(model, test_dl, scaler)
-    # Truth from the series in float64, the same source the baselines use.
-    true, obs = observed_targets(series, anchors, t_out)
+    _, _, test_dl, _, series, _ = get_loaders(processed, ckpt["test_fold"], ckpt["t_in"], t_out, seed=ckpt["seed"])
+    pred, true, obs, anchors, infer_ms = predict(model, test_dl)
     if steps_dir:
         save_steps(series, anchors, pred, true, t_out, Path(steps_dir) / f"{Path(path).stem}.parquet")
     return result_row(ckpt["model"], ckpt["seed"], ckpt["test_fold"], metrics(pred, true, obs),
-                      run=ckpt.get("run"), n_params=ckpt["n_params"], train_time_s=ckpt["train_time_s"], infer_ms_per_window=infer_ms,
-                      best_epoch=ckpt["best_epoch"], hparams=ckpt["hparams"])
+                      run=ckpt.get("run"), n_params=ckpt["n_params"], train_time_s=ckpt["train_time_s"],
+                      infer_ms_per_window=infer_ms, best_epoch=ckpt["best_epoch"], hparams=ckpt["hparams"])
+
+
+def summarise(table, reference="linear"):
+    """One row per (run, seed), pooled over the test folds it was evaluated on.
+
+    Each fold is weighted by its observed steps, so the pooled MAE is the MAE over every out-of-fold step.
+    `better_than_<reference>` counts the shared folds where the run has the lower speed MAE.
+    """
+    ref = table[table["run"] == reference].groupby("test_fold")["mae_speed"].mean()
+    rows = []
+    for (run, seed), g in table.groupby(["run", "seed"], sort=False):
+        w = g["n_obs_steps"].to_numpy(dtype=float)
+        shared = g[g["test_fold"].isin(ref.index)]
+        rows.append({
+            "run": run, "seed": seed, "model": g["model"].iloc[0], "folds": len(g),
+            "mae_speed": float((g["mae_speed"] * w).sum() / w.sum()),
+            "rmse_speed": float(np.sqrt((g["rmse_speed"] ** 2 * w).sum() / w.sum())),
+            "mae_accel": float((g["mae_accel"] * w).sum() / w.sum()),
+            "fold_mae_sd": float(g["mae_speed"].std(ddof=1)) if len(g) > 1 else float("nan"),
+            f"better_than_{reference}": (f"{int((shared['mae_speed'].to_numpy() < ref[shared['test_fold']].to_numpy()).sum())}"
+                                         f"/{len(shared)}"),
+            "n_params": g["n_params"].iloc[0],
+            "train_time_s": g["train_time_s"].mean(),
+            "infer_ms_per_window": g["infer_ms_per_window"].mean(),
+        })
+    return pd.DataFrame(rows).sort_values(["folds", "mae_speed"], ascending=[False, True]).round(4)
 
 
 def main():
@@ -190,21 +215,30 @@ def main():
     parser.add_argument("checkpoints", nargs="*", help="checkpoint files written by train.py")
     parser.add_argument("--baselines", action="store_true", help="evaluate persistence and constant acceleration")
     parser.add_argument("--test-fold", type=int, default=0, help="test fold for --baselines")
+    parser.add_argument("--all-folds", action="store_true", help="evaluate --baselines on all 7 test folds")
+    parser.add_argument("--summary", action="store_true", help="print results pooled over test folds per run")
     parser.add_argument("--save-steps", action="store_true", help="also write per-step predictions to results/steps")
     parser.add_argument("--processed", default="data/processed/v1")
     parser.add_argument("--results", default="results/results.csv")
     parser.add_argument("--steps-dir", default="results/steps")
     args = parser.parse_args()
-    if not args.baselines and not args.checkpoints:
-        parser.error("give checkpoint paths, --baselines, or both")
+    if not (args.baselines or args.checkpoints or args.summary):
+        parser.error("give checkpoint paths, --baselines, --summary, or a combination")
 
     steps_dir = args.steps_dir if args.save_steps else None
-    rows = evaluate_baselines(args.processed, args.test_fold, steps_dir=steps_dir) if args.baselines else []
+    rows = []
+    if args.baselines:
+        for fold in (range(K_FOLDS) if args.all_folds else [args.test_fold]):
+            rows += evaluate_baselines(args.processed, fold, steps_dir=steps_dir)
     rows += [evaluate_checkpoint(p, args.processed, steps_dir) for p in args.checkpoints]
-    written = upsert_results(rows, args.results)
-    with pd.option_context("display.width", 200):
-        print(written[PRINT_COLS].to_string(index=False, na_rep=""))
-    print(f"wrote {len(written)} row(s) to {args.results}" + (f"; steps in {steps_dir}" if steps_dir else ""))
+    if rows:
+        written = upsert_results(rows, args.results)
+        with pd.option_context("display.width", 200):
+            print(written[PRINT_COLS].to_string(index=False, na_rep=""))
+        print(f"wrote {len(written)} row(s) to {args.results}" + (f"; steps in {steps_dir}" if steps_dir else ""))
+    if args.summary:
+        with pd.option_context("display.width", 200):
+            print(summarise(pd.read_csv(args.results)).to_string(index=False, na_rep=""))
 
 
 if __name__ == "__main__":

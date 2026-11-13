@@ -70,7 +70,17 @@ def test_every_window_span_lies_in_one_chunk_one_trip_on_consecutive_seconds(ser
     assert (trip == trip[:, :1]).all()
     assert (np.diff(t, axis=1) == 1).all()
     assert (series["obs"].to_numpy()[anchors] == 1).all()
-    assert (series["speed_kmh"].to_numpy()[rows].max(axis=1) >= 5.0).all()
+
+
+def test_anchor_set_depends_only_on_the_input_side(series):
+    """Anchors are exactly the observed seconds with a same-chunk span whose 60 s input reaches 5 km/h."""
+    split = data.make_split(series, test_fold=0)
+    got = np.sort(np.concatenate([split.train, split.val, split.test]))
+    speed, chunk, obs = series["speed_kmh"].to_numpy(), series["chunk_id"].to_numpy(), series["obs"].to_numpy()
+    expected = [a for a in range(split.t_in - 1, len(series) - split.t_out)
+                if obs[a] == 1 and chunk[a - split.t_in + 1] == chunk[a + split.t_out]
+                and speed[a - split.t_in + 1: a + 1].max() >= 5.0]
+    np.testing.assert_array_equal(got, expected)
 
 
 def cut_candidates(series):
@@ -115,7 +125,7 @@ def test_features_at_or_before_an_observed_second_ignore_later_raw_records(serie
         trips = preprocess.split_trips(preprocess.collapse_seconds(truncated))
         match = [trip for trip in trips if trip["t"].iloc[0] <= start <= trip["t"].iloc[-1]]
         assert len(match) == 1, f"{trip_id} cut at +{cut - start}s: trip not rebuilt"
-        rebuilt, _ = preprocess.build_trip(match[0])
+        rebuilt = preprocess.build_trip(match[0])
 
         before = full[epoch_s(full["t_utc"]) <= cut].reset_index(drop=True)
         assert rebuilt["t"].iloc[-1] == cut
@@ -127,25 +137,38 @@ def test_features_at_or_before_an_observed_second_ignore_later_raw_records(serie
         assert (pd.factorize(before["chunk_id"])[0] == rebuilt["chunk"].to_numpy()).all()
 
 
-def test_scaler_speed_median_is_fitted_on_train_trips_only(loaders):
-    _, _, _, scaler, series, split = loaders
-    train_folds = set(range(data.K_FOLDS)) - {split.test_fold, split.val_fold}
-    train_median = series.loc[series["fold"].isin(train_folds), "speed_kmh"].median()
-    speed = data.FEATURES.index("speed_kmh")
-    for vehicle in ("V1", "V2"):
-        assert scaler.center[vehicle][speed] == pytest.approx(train_median, abs=1e-9)
-    assert train_median != pytest.approx(series["speed_kmh"].median(), abs=1e-6)
+def _median_iqr(values):
+    q25, q50, q75 = np.percentile(values, [25, 50, 75])
+    return q50, q75 - q25
 
 
-def test_scaler_accelerometer_stats_are_per_vehicle(loaders):
+def test_every_scaler_statistic_comes_from_train_rows_only(loaders):
     _, _, _, scaler, series, split = loaders
     train = series[~series["fold"].isin({split.test_fold, split.val_fold})]
-    acc_x = data.FEATURES.index("acc_x_mg")
     for vehicle in ("V1", "V2"):
-        assert scaler.center[vehicle][acc_x] == train.loc[train["vehicle"] == vehicle, "acc_x_mg"].median()
+        for i, f in enumerate(data.FEATURES):
+            if f in data.UNSCALED:
+                expected = (0.0, 1.0)
+            elif f in data.PER_VEHICLE:
+                expected = _median_iqr(train.loc[train["vehicle"] == vehicle, f])
+            else:
+                expected = _median_iqr(train[f])
+            assert (scaler.center[vehicle][i], scaler.scale[vehicle][i]) == pytest.approx(expected), (vehicle, f)
+    speed = data.FEATURES.index("speed_kmh")
+    assert scaler.scale["V1"][speed] != pytest.approx(_median_iqr(series["speed_kmh"])[1], abs=1e-3)
+    acc_x = data.FEATURES.index("acc_x_mg")
     assert scaler.center["V1"][acc_x] != scaler.center["V2"][acc_x]
-    obs = data.FEATURES.index("obs")
-    assert scaler.center["V1"][obs] == 0.0 and scaler.scale["V1"][obs] == 1.0
+
+    changes = data.speed_changes(series["speed_kmh"].to_numpy(dtype=float), split.train, split.t_out)
+    assert scaler.target_scale == pytest.approx(_median_iqr(changes)[1])
+
+
+def test_scaled_inputs_are_clipped(loaders):
+    _, _, _, scaler, series, _ = loaders
+    x = scaler.transform(series)
+    assert np.abs(x).max() == pytest.approx(data.INPUT_CLIP)
+    yaw = data.FEATURES.index("yaw_rate_dps")
+    assert (np.abs(x[:, yaw]) == data.INPUT_CLIP).any()
 
 
 def test_target_steps_align_with_dataset_targets(loaders):
@@ -162,10 +185,14 @@ def test_target_steps_align_with_dataset_targets(loaders):
     assert ((first["t_utc"] - series["t_utc"].iloc[anchors].reset_index(drop=True)) == pd.Timedelta(seconds=1)).all()
 
     y = np.stack([ds[i][1].numpy() for i in picks])
-    assert y.shape == (len(picks), split.t_out, 2)
-    speed = scaler.inverse_targets(y)[..., 0].ravel()
-    expected = series["speed_kmh"].to_numpy()[(anchors[:, None] + np.arange(1, split.t_out + 1)).ravel()]
-    np.testing.assert_allclose(speed, expected, atol=1e-3)
+    assert y.shape == (len(picks), split.t_out, 1)
+    decoded = ds.decode(y, anchors)
+    rows = (anchors[:, None] + np.arange(1, split.t_out + 1)).ravel()
+    np.testing.assert_allclose(decoded[..., 0].ravel(), series["speed_kmh"].to_numpy()[rows], atol=1e-3)
+    np.testing.assert_allclose(decoded[..., 1].ravel(), series["accel_ms2"].to_numpy()[rows], atol=1e-3)
+    truth, obs = ds.truth(anchors)
+    np.testing.assert_array_equal(truth[..., 0].ravel(), series["speed_kmh"].to_numpy()[rows])
+    np.testing.assert_array_equal(obs, np.stack([ds[i][2].numpy() for i in picks]))
     np.testing.assert_array_equal(
         steps["obs"].to_numpy().reshape(len(picks), split.t_out).astype(bool),
         np.stack([ds[i][2].numpy() for i in picks]))
@@ -175,7 +202,7 @@ def test_window_tensors_have_documented_shapes(loaders):
     train_dl, _, _, _, _, split = loaders
     x, y, y_obs, anchor = next(iter(train_dl))
     assert tuple(x.shape[1:]) == (split.t_in, len(data.FEATURES)) and str(x.dtype) == "torch.float32"
-    assert tuple(y.shape[1:]) == (split.t_out, 2) and str(y.dtype) == "torch.float32"
+    assert tuple(y.shape[1:]) == (split.t_out, 1) and str(y.dtype) == "torch.float32"
     assert tuple(y_obs.shape[1:]) == (split.t_out,) and str(y_obs.dtype) == "torch.bool"
     assert str(anchor.dtype) == "torch.int64"
 
@@ -187,7 +214,6 @@ def test_get_loaders_rejects_out_of_range_fold(series, bad):
 
 
 def test_no_invalid_fix_feeds_an_observed_second(series, meta, raw):
-    assert meta["invalid_fix_rows_used"] == 0
     second = raw["timestamp_ms"] // 1000
     valid = raw[raw["satellites"] >= preprocess.MIN_SATELLITES]
     last_valid = valid.assign(t=second[valid.index]).groupby(["vehicle", "t"])["speed_kmh"].last()
