@@ -1,0 +1,10 @@
+# Dados privados e tudo o que deles deriva com coordenadas
+data/
+figuras/
+runs/
+results/*
+!results/results.csv
+
+__pycache__/
+.pytest_cache/
+*.pt
