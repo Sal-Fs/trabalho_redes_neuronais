@@ -164,6 +164,12 @@ def test_overfit_batch_memorises_linear(processed):
     assert losses[-1] < 0.1 * losses[0]
 
 
+def test_each_model_has_its_own_file():
+    # Members work in parallel; two models in one file means two people editing it.
+    files = [path.split(":")[0] for path in models.REGISTRY.values()]
+    assert len(files) == len(set(files))
+
+
 def test_missing_member_file_is_named(monkeypatch):
     # A name whose file can never exist, so the test stays valid after members add their models.
     monkeypatch.setitem(models.REGISTRY, "ghost", "models.ghost:Ghost")

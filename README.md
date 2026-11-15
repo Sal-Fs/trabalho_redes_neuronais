@@ -79,14 +79,14 @@ A pasta `data/` está no `.gitignore`, tal como `figuras/`, `runs/` e `results/s
 
 ## Escrever o vosso modelo
 
-Criem o ficheiro que o registo em `models/__init__.py` espera para o vosso nome.
+Criem o ficheiro que o registo em `models/__init__.py` espera para o vosso nome. Cada modelo tem o seu ficheiro, por isso ninguém edita o ficheiro de outro membro nem o `models/__init__.py`.
 
 | Nome em `--model` | Ficheiro | Classe |
 | --- | --- | --- |
 | `mlp` | `models/mlp.py` | `MLP` |
 | `cnn` | `models/cnn.py` | `CNN1D` |
-| `lstm` | `models/rnn.py` | `LSTM` |
-| `gru` | `models/rnn.py` | `GRU` |
+| `lstm` | `models/lstm.py` | `LSTM` |
+| `gru` | `models/gru.py` | `GRU` |
 | `transformer` | `models/transformer.py` | `Transformer` |
 
 A classe recebe `(n_features, t_in, t_out, n_targets, **hparams)`, com os valores 8, 60, 10 e 1. O `forward` transforma `x` com forma `[batch, 60, 8]` em `[batch, 10, 1]`. A saída é a variação da velocidade em relação ao último segundo da entrada, dividida pela escala do alvo. `models/linear.py` é o exemplo mais pequeno que cumpre este contrato.

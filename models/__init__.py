@@ -9,8 +9,8 @@ REGISTRY = {
     "linear": "models.linear:Linear",
     "mlp": "models.mlp:MLP",
     "cnn": "models.cnn:CNN1D",
-    "lstm": "models.rnn:LSTM",
-    "gru": "models.rnn:GRU",
+    "lstm": "models.lstm:LSTM",
+    "gru": "models.gru:GRU",
     "transformer": "models.transformer:Transformer",
 }
 

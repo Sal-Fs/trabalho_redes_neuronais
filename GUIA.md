@@ -30,7 +30,7 @@ Cada membro implementa uma arquitetura diferente. Todos usam os mesmos dados, o 
 | --- | --- | --- | --- | --- |
 | A | MLP | `models/mlp.py` | `MLP` | `mlp` |
 | B | 1D-CNN | `models/cnn.py` | `CNN1D` | `cnn` |
-| C | LSTM e GRU | `models/rnn.py` | `LSTM` e `GRU` | `lstm` e `gru` |
+| C | LSTM e GRU | `models/lstm.py` e `models/gru.py` | `LSTM` e `GRU` | `lstm` e `gru` |
 | D | Transformer pequeno, até cerca de 100 mil parâmetros | `models/transformer.py` | `Transformer` | `transformer` |
 
 ### O que já está feito
@@ -217,7 +217,7 @@ class MLP(nn.Module):
 
 - **MLP.** Achata a entrada com `x.flatten(1)`, que dá `[batch, 480]`. Passa por camadas `nn.Linear` com ativação (por exemplo `nn.ReLU`) e dropout. A última camada tem 10 saídas.
 - **1D-CNN.** O `nn.Conv1d` espera `[batch, canais, tempo]`, por isso começa com `x.transpose(1, 2)`, que dá `[batch, 8, 60]`. Depois das convoluções, achata ou faz pooling e acaba numa `nn.Linear` com 10 saídas.
-- **LSTM e GRU.** Usa `nn.LSTM(n_features, hidden, num_layers, batch_first=True)`. A saída tem a forma `[batch, 60, hidden]`. Fica com o último segundo, `out[:, -1, :]`, e passa-o por uma `nn.Linear` com 10 saídas. A GRU é igual, com `nn.GRU`. As duas classes ficam no mesmo ficheiro `models/rnn.py`.
+- **LSTM e GRU.** Usa `nn.LSTM(n_features, hidden, num_layers, batch_first=True)`. A saída tem a forma `[batch, 60, hidden]`. Fica com o último segundo, `out[:, -1, :]`, e passa-o por uma `nn.Linear` com 10 saídas. A GRU é igual, com `nn.GRU`. Cada uma fica no seu ficheiro: a LSTM em `models/lstm.py` e a GRU em `models/gru.py`.
 - **Transformer.** Projeta os 8 valores para `d_model` com uma `nn.Linear`. Soma uma codificação de posição, por exemplo um `nn.Parameter` com a forma `[1, 60, d_model]`. Usa `nn.TransformerEncoder` com `batch_first=True` e fica com o último segundo ou com a média dos 60. Acaba numa `nn.Linear` com 10 saídas. Com `d_model` 32 ou 64, 2 camadas e 4 cabeças, ficas abaixo dos 100 mil parâmetros.
 
 ### Quantos parâmetros tem o modelo
