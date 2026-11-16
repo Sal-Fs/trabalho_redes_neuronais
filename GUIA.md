@@ -16,11 +16,11 @@ Este guia explica, passo a passo, o que cada membro tem de fazer nesta fase. Lê
 
 ### O problema
 
-Queremos descobrir troços de estrada onde a infraestrutura (semáforos, rotundas, cruzamentos, lombas, curvas apertadas) obriga os condutores a abrandar ou a travar.
+Queremos encontrar problemas na via: troços onde os condutores abrandam ou travam repetidamente sem que a infraestrutura conhecida o explique. Rotundas, semáforos, passadeiras, stops e lombas obrigam a travar, e isso é normal. Curvas perigosas, má visibilidade, cruzamentos mal desenhados ou pavimento degradado também fazem abrandar, e são esses os problemas que procuramos.
 
 Para isso, treinamos uma rede neuronal que aprende a conduzir "normalmente". A rede vê os últimos 60 segundos de condução e prevê como vai mudar a velocidade nos 10 segundos seguintes. A rede **não sabe onde o carro está**, porque não recebe a posição nem a hora.
 
-Quando o carro chega a uma rotunda e trava, a rede não consegue prever essa travagem, porque não sabe que há ali uma rotunda. Fica um erro, que é a diferença entre o que aconteceu e o que a rede previu. Se esse erro aparece sempre no mesmo sítio, em muitas passagens, é sinal de que a estrada obriga a abrandar ali. Esse é o índice de criticidade, que se calcula mais tarde.
+Quando o carro trava, a rede não consegue prever essa travagem, porque não sabe o que vem à frente. Fica um erro, que é a diferença entre o que aconteceu e o que a rede previu. Se esse erro aparece sempre no mesmo sítio, em muitas passagens, a causa está na estrada. Mais tarde, com o mapa do OpenStreetMap, desconta-se a parte do erro que as rotundas, os semáforos, as passadeiras, os stops e as lombas explicam. O que sobra é o índice de anomalia, e os troços com o índice mais alto são os troços suspeitos.
 
 ### O que se faz nesta fase
 
@@ -299,7 +299,7 @@ Para escolher a melhor, abre `results/train_log.csv` (no Excel, por exemplo). Ca
 
 ### Porquê 7 folds
 
-O teste do fold 0 tem só 8 viagens, e uma delas vale metade dos segundos avaliados. Um resultado só no fold 0 depende muito dessa viagem. Treinando nos 7 folds, cada uma das 66 viagens é testada uma vez, por um modelo que nunca a viu. O resultado fica muito mais fiável, e estas mesmas corridas servem depois para o índice de criticidade.
+O teste do fold 0 tem só 8 viagens, e uma delas vale metade dos segundos avaliados. Um resultado só no fold 0 depende muito dessa viagem. Treinando nos 7 folds, cada uma das 66 viagens é testada uma vez, por um modelo que nunca a viu. O resultado fica muito mais fiável, e estas mesmas corridas servem depois para o índice de anomalia.
 
 ### Como fazer
 
@@ -368,4 +368,4 @@ Troca `models/mlp.py` pelo teu ficheiro. Os checkpoints (`runs/`) e os dados (`d
 ## 13. O que vem a seguir
 
 - **Análise de erros (semana de 30 nov).** Cada membro estuda onde o seu modelo erra mais: a que velocidades, em que horizontes e em que viagens.
-- **Índice de criticidade.** Usa as 7 corridas finais do modelo escolhido, avaliadas com `--save-steps`. Os detalhes estão no `README.md`, na secção sobre o índice.
+- **Índice de anomalia.** Usa as 7 corridas finais do modelo escolhido, avaliadas com `--save-steps`. Os detalhes estão no `README.md`, na secção sobre o índice.

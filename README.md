@@ -1,6 +1,6 @@
-# Projeto: troços críticos a partir da telemetria
+# Projeto: problemas na via a partir da telemetria
 
-Trabalho prático 2 de Redes Neuronais e Aprendizagem Profunda. Usamos o veículo como sensor. Uma rede neuronal vê os últimos 60 s de condução e prevê a variação da velocidade nos 10 s seguintes, sem saber onde o carro está. Onde a rede erra sempre no mesmo sítio, em muitas passagens, é a estrada que obriga a abrandar ou a travar. Esse erro, agregado por troço de 200 m, é o índice de criticidade.
+Trabalho prático 2 de Redes Neuronais e Aprendizagem Profunda. Usamos o veículo como sensor para encontrar problemas na via. Uma rede neuronal vê os últimos 60 s de condução e prevê a variação da velocidade nos 10 s seguintes, sem saber onde o carro está. Onde a rede erra sempre no mesmo sítio, em muitas passagens, a causa está na estrada. Parte desse erro vem de infraestrutura conhecida, como rotundas, semáforos ou passadeiras, e é normal. O erro que sobra, agregado por troço de 200 m, é o índice de anomalia. Os troços com o índice mais alto são os troços suspeitos.
 
 ## Por onde começar
 
@@ -22,7 +22,7 @@ Não alterem os outros ficheiros por conta própria. Uma alteração ao pré-pro
 | `models/` | Um ficheiro por arquitetura. `linear.py` é o exemplo mais pequeno |
 | `train.py` | Treina um modelo e grava o checkpoint em `runs/` |
 | `evaluate.py` | Avalia checkpoints e referências e escreve em `results/results.csv` |
-| `segments.py` | Passagens por célula de 200 m, para o índice de criticidade |
+| `segments.py` | Passagens por célula de 200 m, para o índice de anomalia |
 | `caracterizacao.py` | Figuras de caracterização dos dados para o relatório |
 | `results/results.csv` | Resultados no teste, um por corrida, seed e fold. Vai para o git |
 | `results/train_log.csv` | Melhor erro na validação de cada treino, para a afinação. Vai para o git |
@@ -128,9 +128,9 @@ O tempo de treino inclui a validação de cada época. O tempo de inferência é
 1. **Afinação no fold 0.** Cada arquitetura experimenta no máximo 10 configurações com `--test-fold 0` e escolhe a de menor `best_val_mae_kmh` em `results/train_log.csv`. A escolha nunca olha para o teste.
 2. **Resultado final nos 7 folds.** A configuração escolhida treina com `--test-fold` de 0 a 6 e seed 0, e cada checkpoint é avaliado. A comparação usa o `--summary`.
 
-Comparamos nos 7 folds e não só no fold 0 porque o fold 0 tem poucas viagens. Uma só viagem dá 50% dos passos avaliados no teste do fold 0, e o MAE da persistência varia entre 4,77 e 5,65 km/h de fold para fold. Repetir o fold 0 com várias seeds só mediria a variação da inicialização, não esta. No fold 0 sozinho, uma diferença de 0,3 km/h entre arquiteturas não se distingue do acaso. Com os 7 folds, cada viagem conta uma vez no teste. As mesmas corridas dão as previsões fora do treino que o índice de criticidade precisa.
+Comparamos nos 7 folds e não só no fold 0 porque o fold 0 tem poucas viagens. Uma só viagem dá 50% dos passos avaliados no teste do fold 0, e o MAE da persistência varia entre 4,77 e 5,65 km/h de fold para fold. Repetir o fold 0 com várias seeds só mediria a variação da inicialização, não esta. No fold 0 sozinho, uma diferença de 0,3 km/h entre arquiteturas não se distingue do acaso. Com os 7 folds, cada viagem conta uma vez no teste. As mesmas corridas dão as previsões fora do treino que o índice de anomalia precisa.
 
-## Índice de criticidade por troço
+## Índice de anomalia por troço
 
 Avaliem os 7 checkpoints do modelo escolhido com `--save-steps`.
 
@@ -149,6 +149,16 @@ Regras para agregar os resíduos por célula, medidas na revisão do pré-proces
 - Das 595 células reportáveis, 557 têm 5 ou mais passagens com pelo menos um passo observado.
 - Há 14 falhas a meio de viagens com o veículo abaixo de 5 km/h dos dois lados. Parecem paragens de estacionamento e não estão marcadas como `edge`.
 - Comparem o resíduo de cada célula com o número de passagens de treino nessa célula. O modelo não sabe a posição, mas pode aprender o padrão de condução dos percursos mais repetidos e errar menos neles.
+
+### Descontar a infraestrutura conhecida
+
+Uma travagem numa rotunda ou num semáforo é normal e não é um problema na via. Por isso o índice não é o erro bruto da célula.
+
+1. **Marcar a infraestrutura.** A partir de um extrato offline do OpenStreetMap (Geofabrik, licença ODbL), marca-se em cada célula a infraestrutura que está dentro dela ou a menos de 100 m, porque a travagem começa antes: rotunda, semáforo, stop ou cedência de passagem, passadeira, lomba e cruzamento. O extrato é descarregado e lido localmente, para nenhum percurso ir para serviços externos.
+2. **Agrupar as células.** Cada célula fica no primeiro grupo que se lhe aplique: (a) obriga a parar ou quase, ou seja, semáforo, rotunda, stop ou cedência; (b) obriga a abrandar, ou seja, passadeira ou lomba; (c) só cruzamento; (d) sem infraestrutura. Confirmem que cada grupo tem pelo menos 10 células reportáveis e, se não tiver, juntem-no ao seguinte.
+3. **Calcular o índice.** O índice de anomalia de uma célula é o seu erro menos a mediana do erro das células do mesmo grupo. Uma célula é suspeita quando ali se abranda ou trava sem infraestrutura que o explique, ou muito mais do que noutras células do mesmo tipo.
+
+O OpenStreetMap pode estar incompleto, e uma passadeira que lá não esteja faz uma célula normal parecer suspeita. Por isso os 20 troços mais suspeitos são inspecionados um a um, e o relatório chama-lhes candidatos e não problemas confirmados. Como verificação, entre os troços mais suspeitos deve haver bem menos com infraestrutura do que no ranking pelo erro bruto. Se não for assim, o desconto não está a funcionar.
 
 ## Figuras de caracterização
 
