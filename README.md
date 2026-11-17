@@ -73,7 +73,7 @@ Não alterem os outros ficheiros por conta própria. Uma alteração ao pré-pro
 
    No bash é `IAMGR_RAW="<pasta com os CSV>" python -m pytest -q tests`.
 
-   Com `IAMGR_RAW` definida passam 38 testes. Sem ela, 2 ficam ignorados.
+   Com `IAMGR_RAW` definida passam 43 testes. Sem ela, 2 ficam ignorados.
 
 A pasta `data/` está no `.gitignore`, tal como `figuras/`, `runs/` e `results/steps/`. Os dados são privados. Não os ponham em nenhum repositório público nem em serviços externos, e não publiquem nada que identifique veículos ou percursos.
 
@@ -222,7 +222,7 @@ As 66 viagens estão em 7 folds, por viagem, estratificados por veículo e equil
 
 `cell_id` é a célula de 200 m de uma grelha fixa. `edge` marca os primeiros e os últimos 300 m de cada viagem, que o índice exclui.
 
-`data_fingerprint.json`, na raiz, guarda a impressão digital de `series.parquet` e `trips.parquet` na versão congelada. `freeze.py` compara-a com os dados locais. Só se regrava com `python freeze.py --write` quando o grupo aprovar uma nova versão.
+`data_fingerprint.json`, na raiz, guarda a impressão digital de `series.parquet` e `trips.parquet` na versão congelada, coluna a coluna. `freeze.py` compara-a com os dados locais e, se houver diferenças, diz em que colunas estão. As colunas de texto, inteiros e datas têm de ser exatamente iguais. As colunas decimais comparam-se por somas, com uma tolerância de uma parte em mil milhões. A interpolação e a trigonometria podem diferir no último bit entre Windows, Mac e Linux, e as coordenadas brutas, com 7 casas decimais, ficam muitas vezes na fronteira de um arredondamento. Só se regrava com `python freeze.py --write` quando o grupo aprovar uma nova versão.
 
 ## Decisões e porquê
 

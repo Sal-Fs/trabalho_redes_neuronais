@@ -2,44 +2,138 @@
   "version": "v1",
   "series": {
     "rows": 62778,
-    "columns": [
-      "trip_id",
-      "vehicle",
-      "chunk_id",
-      "fold",
-      "t_utc",
-      "speed_kmh",
-      "accel_ms2",
-      "yaw_rate_dps",
-      "acc_x_mg",
-      "acc_y_mg",
-      "acc_z_mg",
-      "obs",
-      "since_obs_s",
-      "lat",
-      "lon",
-      "heading_deg",
-      "cell_id",
-      "dist_from_start_m",
-      "dist_to_end_m",
-      "edge",
-      "ev_green",
-      "ev_overspeed"
-    ],
-    "sha256": "b3f88ff641480f0bce12f090f4ef73629fb94257aec539efa1d1fa218a6f6b76"
+    "columns": {
+      "trip_id": {
+        "sha256": "9ff6359ef1d0d98227b112b1bace7dacc14b82627783d865ba869ab34757c7fb"
+      },
+      "vehicle": {
+        "sha256": "ddb8eb7342b048395b8324e8c361cab8c8d9a147cec3b6bc0e263b0919ef54e9"
+      },
+      "chunk_id": {
+        "sha256": "c62854beca2f28cfbd5a6b28ba48fc3614cda48e72aad4acf5c47cf72474b02e"
+      },
+      "fold": {
+        "sha256": "5ffc4a8e735c1974c5f16cd18b11d216cf6ed0da0eba1da3175a4a569dfaf951"
+      },
+      "t_utc": {
+        "sha256": "04c420824b8a899581e9acdacda16d500ce85c94934f4f8f85d0b6d81dab48e5"
+      },
+      "speed_kmh": {
+        "missing": 0,
+        "sum": 4050088.0,
+        "position_sum": 1958821.9485116866,
+        "abs_sum": 4050088.0
+      },
+      "accel_ms2": {
+        "missing": 0,
+        "sum": -5.83333333333335,
+        "position_sum": -40.45684351559816,
+        "abs_sum": 14030.277777777777
+      },
+      "yaw_rate_dps": {
+        "missing": 0,
+        "sum": 4074.6811477394294,
+        "position_sum": 1157.8774085896234,
+        "abs_sum": 138129.18573654589
+      },
+      "acc_x_mg": {
+        "missing": 0,
+        "sum": -1275035.0,
+        "position_sum": -359602.19994265505,
+        "abs_sum": 3846679.0
+      },
+      "acc_y_mg": {
+        "missing": 0,
+        "sum": -1455145.0,
+        "position_sum": -619746.5666634808,
+        "abs_sum": 3945105.0
+      },
+      "acc_z_mg": {
+        "missing": 0,
+        "sum": 3231262.0,
+        "position_sum": 1628054.354837682,
+        "abs_sum": 3826132.0
+      },
+      "obs": {
+        "sha256": "6636037ddacf48d328aed2c736dd7920e40c72db54d759663f11c0b7fb9c826f"
+      },
+      "since_obs_s": {
+        "sha256": "00baad6a11df5db77b985d138d276660f9f41c35d0a205cf0511bbaf3885fef2"
+      },
+      "lat": {
+        "missing": 0,
+        "sum": 2523363.5991299497,
+        "position_sum": 1266762.7795137349,
+        "abs_sum": 2523363.5991299497
+      },
+      "lon": {
+        "missing": 0,
+        "sum": -523421.79250995,
+        "position_sum": -261373.03792986675,
+        "abs_sum": 523421.79250995
+      },
+      "heading_deg": {
+        "missing": 899,
+        "sum": 11148268.5,
+        "position_sum": 5670490.479515117,
+        "abs_sum": 11148268.5
+      },
+      "cell_id": {
+        "sha256": "04f691582c9796ea8fd98412d48e7e48b6473f241daae6c46730f4ddabfb16c7"
+      },
+      "dist_from_start_m": {
+        "missing": 0,
+        "sum": 1594443903.4107215,
+        "position_sum": 778508336.107463,
+        "abs_sum": 1594443903.4107215
+      },
+      "dist_to_end_m": {
+        "missing": 0,
+        "sum": 1654359393.895634,
+        "position_sum": 773548233.3096107,
+        "abs_sum": 1654359393.895634
+      },
+      "edge": {
+        "sha256": "3f1885af5b09f37fa3568418500597fe6f1ce177eb88c867ae9690ee1a7d4e4b"
+      },
+      "ev_green": {
+        "sha256": "b5c827668acb6afe7092301f76e1fe8dabaa15c034f712b6dc220d7d11f44000"
+      },
+      "ev_overspeed": {
+        "sha256": "3b9010cb082801994d6e460a40e7bab8601557d56e3e96e2eca5521fd2649889"
+      }
+    }
   },
   "trips": {
     "rows": 66,
-    "columns": [
-      "trip_id",
-      "vehicle",
-      "fold",
-      "start_utc",
-      "duration_s",
-      "distance_km",
-      "n_obs",
-      "n_chunks"
-    ],
-    "sha256": "f3360ff72ea1a4679efc3049614a09b4d25213080fe41f9981a53933b494604f"
+    "columns": {
+      "trip_id": {
+        "sha256": "fc2931ba3849a9998f9811d463d40935ab324dfa91d64a49c0b87a0570326355"
+      },
+      "vehicle": {
+        "sha256": "933fe61545c859c4844e3ba7d89f20fc0e33145a93ac7e906b918401a9c612a1"
+      },
+      "fold": {
+        "sha256": "5cd0c30fc356583f63e08b51a8daa5956815dc350fbbf94b3b007b48a31edf2b"
+      },
+      "start_utc": {
+        "sha256": "81e2e6ae8317e319dc5392d23f0636a01b3b3fc6b4f0900ee90cf686faa1d7b8"
+      },
+      "duration_s": {
+        "sha256": "7b47ca8d7875f7a828f0925af1a6d16a51d52f272e868cadf0c309c203d17ab3"
+      },
+      "distance_km": {
+        "missing": 0,
+        "sum": 1154.9821365633773,
+        "position_sum": 477.44642763862157,
+        "abs_sum": 1154.9821365633773
+      },
+      "n_obs": {
+        "sha256": "af03a956cf353a1ef8a3ea19d649d0596c3491ef11292fbd07cbe8399bc999ae"
+      },
+      "n_chunks": {
+        "sha256": "996cbbbe25cde00f95922de88a8f36a7a7bab95b5a2a5f636b33a45c54517de8"
+      }
+    }
   }
 }

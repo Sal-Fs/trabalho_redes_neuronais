@@ -14,22 +14,24 @@ import pandas as pd
 
 FINGERPRINT_FILE = Path(__file__).resolve().parent / "data_fingerprint.json"
 TABLES = ("series", "trips")
-FLOAT_DECIMALS = 6
+# Interpolation and trigonometry can differ in the last bit between Windows, Mac and Linux, and the raw
+# 7-decimal coordinates sit on rounding boundaries, so floats are compared by sums within a tolerance.
+REL_TOL = 1e-9
 
 
-def table_hash(df):
-    # Rounded floats and plain object strings keep the hash equal across pandas/pyarrow versions,
-    # where the parquet bytes themselves are not.
-    df = df.copy()
-    for col in df.columns:
-        if pd.api.types.is_float_dtype(df[col]):
-            df[col] = df[col].round(FLOAT_DECIMALS)
-        elif pd.api.types.is_datetime64_any_dtype(df[col]):
-            df[col] = df[col].astype("int64")
-        elif pd.api.types.is_string_dtype(df[col]):
-            df[col] = df[col].astype(object)
-    row_hashes = pd.util.hash_pandas_object(df, index=False).to_numpy(dtype=np.uint64)
-    return hashlib.sha256(row_hashes.tobytes()).hexdigest()
+def column_print(s):
+    if pd.api.types.is_float_dtype(s):
+        x = s.to_numpy(dtype=np.float64)
+        known = ~np.isnan(x)
+        position = np.arange(1, len(x) + 1) / len(x)
+        return {"missing": int((~known).sum()), "sum": float(x[known].sum()),
+                "position_sum": float((x * position)[known].sum()), "abs_sum": float(np.abs(x[known]).sum())}
+    if pd.api.types.is_datetime64_any_dtype(s):
+        s = s.astype("int64")
+    elif pd.api.types.is_string_dtype(s):
+        s = s.astype(object)
+    row_hashes = pd.util.hash_pandas_object(s, index=False).to_numpy(dtype=np.uint64)
+    return {"sha256": hashlib.sha256(row_hashes.tobytes()).hexdigest()}
 
 
 def fingerprint(processed_dir):
@@ -38,7 +40,38 @@ def fingerprint(processed_dir):
     out = {"version": meta["version"]}
     for name in TABLES:
         df = pd.read_parquet(processed_dir / f"{name}.parquet")
-        out[name] = {"rows": len(df), "columns": list(df.columns), "sha256": table_hash(df)}
+        out[name] = {"rows": len(df), "columns": {col: column_print(df[col]) for col in df.columns}}
+    return out
+
+
+def same_column(cur, ref):
+    if "sha256" in ref or "sha256" in cur:
+        return cur == ref
+    tol = REL_TOL * ref["abs_sum"]
+    return cur["missing"] == ref["missing"] and all(
+        abs(cur[k] - ref[k]) <= tol for k in ("sum", "position_sum", "abs_sum"))
+
+
+def differences(current, frozen):
+    if current["version"] != frozen["version"]:
+        return [f"version {current['version']} vs frozen {frozen['version']}"]
+    out = []
+    for name in TABLES:
+        cur, ref = current[name], frozen[name]
+        if cur["rows"] != ref["rows"]:
+            out.append(f"{name}: rows {cur['rows']} vs frozen {ref['rows']}")
+        elif list(cur["columns"]) != list(ref["columns"]):
+            out.append(f"{name}: columns {list(cur['columns'])} vs frozen {list(ref['columns'])}")
+        else:
+            for col, c in cur["columns"].items():
+                r = ref["columns"][col]
+                if same_column(c, r):
+                    continue
+                if "sum" in c and "sum" in r:
+                    out.append(f"{name}.{col}: values differ (sum {c['sum']:.12g} vs frozen {r['sum']:.12g}, "
+                               f"missing {c['missing']} vs {r['missing']})")
+                else:
+                    out.append(f"{name}.{col}: values differ")
     return out
 
 
@@ -54,12 +87,11 @@ def main():
         print(f"recorded {current['version']} in {FINGERPRINT_FILE.name}")
         return
     frozen = json.loads(FINGERPRINT_FILE.read_text())
-    if current == frozen:
+    found = differences(current, frozen)
+    if not found:
         print(f"data match frozen {frozen['version']}")
         return
-    for name in TABLES:
-        if current[name] != frozen[name]:
-            print(f"{name}: rows {current[name]['rows']} vs frozen {frozen[name]['rows']}, hash differs")
+    print("\n".join(found))
     sys.exit(1)
 
 
