@@ -19,3 +19,19 @@ linear,linear,0,3,4.3045,26,36,11.0814,4810,0.001,0.0,256,{},runs\linear_f3_s0.p
 linear,linear,0,4,3.6629,44,54,16.9492,4810,0.001,0.0,256,{},runs\linear_f4_s0.pt
 linear,linear,0,5,3.9856,32,42,13.046,4810,0.001,0.0,256,{},runs\linear_f5_s0.pt
 linear,linear,0,6,4.2013,33,43,13.7134,4810,0.001,0.0,256,{},runs\linear_f6_s0.pt
+transformer-base,transformer,0,0,3.8907,6,16,293.7882,72778,0.001,0.0,256,{},runs\transformer-base_f0_s0.pt
+transformer-d32,transformer,0,0,3.6877,32,42,647.2971,20010,0.001,0.0,256,"{""d_model"": 32, ""ff"": 64}",runs\transformer-d32_f0_s0.pt
+transformer-d32,transformer,0,1,3.7294,10,20,269.6397,20010,0.001,0.0,256,"{""d_model"": 32, ""ff"": 64}",runs\transformer-d32_f1_s0.pt
+transformer-d32,transformer,0,2,3.819,29,39,524.5804,20010,0.001,0.0,256,"{""d_model"": 32, ""ff"": 64}",runs\transformer-d32_f2_s0.pt
+transformer-d32,transformer,0,3,4.012,20,30,421.8792,20010,0.001,0.0,256,"{""d_model"": 32, ""ff"": 64}",runs\transformer-d32_f3_s0.pt
+transformer-d32,transformer,0,4,3.3675,17,27,359.8529,20010,0.001,0.0,256,"{""d_model"": 32, ""ff"": 64}",runs\transformer-d32_f4_s0.pt
+transformer-d32,transformer,0,5,3.7084,18,28,396.9744,20010,0.001,0.0,256,"{""d_model"": 32, ""ff"": 64}",runs\transformer-d32_f5_s0.pt
+transformer-d32,transformer,0,6,3.9986,15,25,338.5952,20010,0.001,0.0,256,"{""d_model"": 32, ""ff"": 64}",runs\transformer-d32_f6_s0.pt
+transformer-d32_h2,transformer,0,0,3.7858,22,32,298.8925,20010,0.001,0.0,256,"{""d_model"": 32, ""ff"": 64, ""n_heads"": 2}",runs\transformer-d32_h2_f0_s0.pt
+transformer-d32_l3,transformer,0,0,3.7712,32,42,889.6385,28554,0.001,0.0,256,"{""d_model"": 32, ""ff"": 64, ""n_layers"": 3}",runs\transformer-d32_l3_f0_s0.pt
+transformer-d48,transformer,0,0,3.8392,25,35,652.3628,42298,0.001,0.0,256,"{""d_model"": 48, ""ff"": 96}",runs\transformer-d48_f0_s0.pt
+transformer-dr0,transformer,0,0,3.8718,13,23,190.4282,72778,0.001,0.0,256,"{""dropout"": 0.0}",runs\transformer-dr0_f0_s0.pt
+transformer-dr2,transformer,0,0,3.8686,21,31,649.3895,72778,0.001,0.0,256,"{""dropout"": 0.2}",runs\transformer-dr2_f0_s0.pt
+transformer-h2,transformer,0,0,3.8185,16,26,422.2329,72778,0.001,0.0,256,"{""n_heads"": 2}",runs\transformer-h2_f0_s0.pt
+transformer-h8,transformer,0,0,3.8303,13,23,696.1529,72778,0.001,0.0,256,"{""n_heads"": 8}",runs\transformer-h8_f0_s0.pt
+transformer-l1,transformer,0,0,3.8314,18,28,302.785,39306,0.001,0.0,256,"{""n_layers"": 1}",runs\transformer-l1_f0_s0.pt
