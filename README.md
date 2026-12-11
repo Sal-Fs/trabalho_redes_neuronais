@@ -1,6 +1,8 @@
 # O veículo como sensor: deteção de problemas na via a partir da telemetria
 
-Projeto Prático 2 de Redes Neuronais e Aprendizagem Profunda, Licenciatura em Inteligência Artificial e Ciência de Dados, Universidade da Beira Interior, ano letivo 2026/2027. Este repositório tem o código do trabalho. O relatório técnico é entregue em separado.
+Projeto Prático 2 de Redes Neuronais e Aprendizagem Profunda, Licenciatura em Inteligência Artificial e Ciência de Dados, Universidade da Beira Interior, ano letivo 2026/2027. Este repositório tem o código do trabalho, o [relatório técnico](Relatorio_final_Problemas_na_Via_v2.pdf), a [apresentação](apresentacao_defesa_v4.pptx) e o dashboard.
+
+**Para ver o resultado sem instalar dependências**, vai a [Dashboard](#dashboard).
 
 Usamos o veículo como sensor para encontrar problemas na via. Uma rede neuronal vê os últimos 60 s de condução e prevê a variação da velocidade nos 10 s seguintes, sem saber onde o carro está. Onde a rede erra sempre no mesmo sítio, em muitas passagens, a causa pode estar na estrada. Parte desse erro vem de infraestrutura conhecida, como rotundas, semáforos ou passadeiras, e é normal. O erro que sobra, agregado por troço de 200 m, é o índice de anomalia.
 
@@ -37,6 +39,8 @@ Erro de previsão da velocidade no teste, agregado nos 7 folds: cada viagem é p
 
 | Ficheiro | Para que serve |
 | --- | --- |
+| `Relatorio_final_Problemas_na_Via_v2.pdf` | Relatório técnico |
+| `apresentacao_defesa_v4.pptx` | Apresentação da defesa |
 | `preprocess.py` | Lê os CSV brutos e gera os dados a 1 Hz em `data/processed/v1` |
 | `freeze.py` e `data_fingerprint.json` | Confirmam que os dados gerados são iguais à versão congelada |
 | `data.py` | Janelas, divisão em treino, validação e teste, normalização e loaders do PyTorch |
@@ -45,15 +49,78 @@ Erro de previsão da velocidade no teste, agregado nos 7 folds: cada viagem é p
 | `evaluate.py` | Avalia checkpoints e referências, escreve em `results/results.csv` e grava os resíduos por passo |
 | `segments.py` | Passagens por célula de 200 m, para o índice de anomalia |
 | `caracterizacao.py` | Figuras de caracterização dos dados para o relatório |
+| `gerar_dashboard.py` | Gera o dashboard a partir dos dados processados e de `results/steps/` |
+| `anomalia.py` | Autoencoder denso em PyTorch, um por veículo, para a deteção de anomalias de condução |
+| `contexto_externo.py` | Avaliação contextual das viagens com alerta: meteorologia, via e parecer |
+| `figuras/dashboardRN.html` | Dashboard Radar de Condução já gerado |
 | `results/results.csv` | Resultados no teste, um por corrida, seed e fold |
 | `results/train_log.csv` | Melhor erro na validação de cada treino da afinação |
 | `tests/` | Testes automáticos |
 | `conftest.py` | Deixa os testes importar os módulos da raiz |
 | `GUIA.md` | Guia que o grupo seguiu na fase das arquiteturas, com o protocolo explicado em linguagem simples |
 
+## Dashboard
+
+`figuras/dashboardRN.html` reproduz as 66 viagens no mapa, com a velocidade real, as previsões dos seis modelos, os rankings e o monitor de anomalias. Os resultados e os pareceres estão dentro do ficheiro. Abre em qualquer computador, **sem chave de API** e sem instalar dependências.
+
+### Abrir noutro computador
+
+1. Clonar o repositório, ou usar **Code > Download ZIP** no GitHub e extrair. A pré-visualização do GitHub não mostra o dashboard.
+2. Na raiz do repositório, iniciar um servidor local. Só é preciso Python 3; se `python` não existir, usar `python3`.
+
+   ```bash
+   python -m http.server 8000 --bind 127.0.0.1
+   ```
+
+3. Abrir <http://localhost:8000/figuras/dashboardRN.html>. `Ctrl+C` para o servidor.
+
+O servidor local evita que o OpenStreetMap recuse as imagens do mapa, o que pode acontecer ao abrir o ficheiro com duplo clique. É preciso internet para o mapa e para as bibliotecas Leaflet, Chart.js, Hammer.js e chartjs-plugin-zoom.
+
+### Deteção de anomalias e avaliação contextual
+
+Estes dois componentes são uma extensão posterior, não incluída no relatório final.
+
+- **Deteção de anomalias.** Um autoencoder por veículo aprende o padrão habitual em janelas de 30 s. O erro de reconstrução dá um score de 0 a 100 %: Normal (< 50 %), Atenção (50 a 75 %) e Anomalia (≥ 75 %). Os scores são calculados fora do treino, com 5 folds por viagem em cada veículo.
+- **Avaliação contextual.** Nas 13 viagens com alerta, junta a meteorologia histórica (Open-Meteo), dados da via (OpenStreetMap) e um parecer em texto. Tudo é calculado na geração. O HTML não contacta serviços de IA.
+
+Os 13 pareceres do dashboard publicado foram **redigidos por um modelo de linguagem da Anthropic** a partir de dados agregados. São hipóteses geradas automaticamente. Um alerta indica um desvio face ao padrão do veículo e não identifica o condutor nem prova uma avaria ou um defeito na via.
+
+### Gerar de novo
+
+Esta parte precisa dos dados, que não estão no repositório: `data/processed/v1/` e os ficheiros de `results/steps/` (passos 2 a 7 de [Reproduzir](#reproduzir)).
+
+```bash
+python gerar_dashboard.py figuras/novo.html
+```
+
+Sem o argumento, o comando escreve por cima de `figuras/dashboardRN.html`. Os caminhos são relativos à pasta do projeto. Se `results/anomalia/` não existir, os autoencoders são treinados na altura, o que demorou menos de 30 s num portátil.
+
+| Configuração | Parecer das viagens com alerta |
+| --- | --- |
+| Sem chave | Gerador local de regras. Não é preciso configurar nada |
+| Com chave própria | Modelo de linguagem externo, ou a cache em `results/anomalia/cache_contexto.json`, se existir. Se o pedido falhar, usa o gerador local |
+
+Para usar uma chave própria, instalar o pacote com `pip install anthropic` e definir a variável de ambiente `ANTHROPIC_API_KEY`, ou criar um ficheiro `.env` na raiz:
+
+```
+ANTHROPIC_API_KEY=a_vossa_chave
+```
+
+O `.env` está no `.gitignore` e **nunca deve ser partilhado**. A chave não é escrita no HTML nem na cache. Os pedidos ao modelo externo podem ter custos e levam dados agregados (scores, horas, velocidades e meteorologia), sem o traço GPS.
+
+Com ou sem chave, o que faltar na cache é pedido ao Open-Meteo e ao OpenStreetMap (Overpass), e esses pedidos **incluem as coordenadas do ponto do alerta**. Para o evitar, gerar sem ligação à internet: o dashboard é criado na mesma, sem a meteorologia e os dados da via em falta.
+
+## Entrega
+
+O Moodle limita a submissão a 10 MB e o projeto completo, com dados e previsões, ocupa cerca de 60 MB. Por isso, o código, o relatório, a apresentação e o dashboard são entregues através do link deste repositório:
+
+<https://github.com/Sal-Fs/trabalho_redes_neuronais>
+
+O repositório é privado. Para abrir o link, a docente precisa de aceitar o convite de colaboradora enviado para a sua conta do GitHub.
+
 ## Dados e confidencialidade
 
-Os dados são telemetria de uma unidade Teltonika FMC003 instalada em dois veículos, designados por V1 e V2, cedidos só para uso académico. Não estão no repositório. As pastas `data/`, `figuras/`, `runs/` e `results/steps/` estão no `.gitignore`, porque contêm os dados ou derivam deles com coordenadas. Os ficheiros que vão para o repositório não têm coordenadas, horas das viagens nem identificadores dos veículos. A impressão digital dos dados guarda só somas e resumos por coluna. Nada que identifique veículos ou percursos deve ser publicado.
+Os dados são telemetria de uma unidade Teltonika FMC003 instalada em dois veículos, designados por V1 e V2, cedidos só para uso académico. Os ficheiros de dados não estão no repositório. As pastas `data/`, `runs/`, `results/steps/` e `results/anomalia/` estão no `.gitignore`, tal como `figuras/`, com uma exceção: `figuras/dashboardRN.html`. **O dashboard contém as coordenadas e as horas das viagens**, por isso o repositório tem de continuar privado. Os restantes ficheiros não têm coordenadas, horas das viagens nem identificadores dos veículos. A impressão digital dos dados guarda só somas e resumos por coluna. Nada que identifique veículos ou percursos deve ser publicado.
 
 ## Reproduzir
 

@@ -1,6 +1,7 @@
 # Dados privados e tudo o que deles deriva com coordenadas
 data/
-figuras/
+figuras/*
+!figuras/dashboardRN.html
 runs/
 results/*
 !results/results.csv
@@ -9,3 +10,7 @@ results/*
 __pycache__/
 .pytest_cache/
 *.pt
+
+# Segredos locais (chave da API externa): nunca versionar
+.env
+.env.*
